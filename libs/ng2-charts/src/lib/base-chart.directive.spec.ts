@@ -103,6 +103,59 @@ describe('BaseChartDirective', () => {
     ).not.toEqual('Answers');
   });
 
+  describe('isDatasetHidden', () => {
+    beforeEach(() => {
+      element.data = {
+        labels: ['A', 'B'],
+        datasets: [
+          { data: [1, 2] },
+          { data: [3, 4], hidden: true },
+          { data: [5, 6], hidden: false },
+        ],
+      };
+      fixture.detectChanges();
+    });
+
+    it('should return undefined before the chart exists', () => {
+      const unrendered = TestBed.createComponent(TestComponent)
+        .debugElement.query(By.directive(BaseChartDirective))
+        .injector.get(BaseChartDirective);
+
+      expect(unrendered.isDatasetHidden(0)).toBeUndefined();
+    });
+
+    it('should return false for a dataset that is visible', () => {
+      expect(directive.isDatasetHidden(0)).toBe(false);
+      expect(directive.isDatasetHidden(2)).toBe(false);
+    });
+
+    it('should return true for a dataset configured with hidden: true', () => {
+      expect(directive.isDatasetHidden(1)).toBe(true);
+    });
+
+    it('should always return a boolean, never null', () => {
+      for (const index of [0, 1, 2]) {
+        expect(typeof directive.isDatasetHidden(index)).toBe('boolean');
+      }
+    });
+
+    it('should follow hideDataset()', () => {
+      directive.hideDataset(0, true);
+      expect(directive.isDatasetHidden(0)).toBe(true);
+
+      directive.hideDataset(0, false);
+      expect(directive.isDatasetHidden(0)).toBe(false);
+
+      directive.hideDataset(1, false);
+      expect(directive.isDatasetHidden(1)).toBe(false);
+    });
+
+    it('should return undefined for a dataset that does not exist', () => {
+      expect(directive.isDatasetHidden(99)).toBeUndefined();
+      expect(directive.isDatasetHidden(-1)).toBeUndefined();
+    });
+  });
+
   it('should emit when the chart is clicked', fakeAsync(() => {
     fixture.detectChanges();
 
