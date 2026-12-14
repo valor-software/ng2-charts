@@ -185,7 +185,10 @@ export class BaseChartDirective<
   }
 
   public isDatasetHidden(index: number): boolean | undefined {
-    return this.chart?.getDatasetMeta(index)?.hidden;
+    if (!this.chart?.data.datasets[index]) {
+      return undefined;
+    }
+    return !this.chart.isDatasetVisible(index);
   }
 
   public toBase64Image(): string | undefined {
