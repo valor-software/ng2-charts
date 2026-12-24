@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import {
+  ActiveElement,
   Chart,
   ChartConfiguration,
   ChartEvent,
@@ -64,11 +65,11 @@ export class BaseChartDirective<
 
   @Output() public chartClick: EventEmitter<{
     event?: ChartEvent;
-    active?: object[];
+    active?: ActiveElement[];
   }> = new EventEmitter();
   @Output() public chartHover: EventEmitter<{
     event: ChartEvent;
-    active: object[];
+    active: ActiveElement[];
   }> = new EventEmitter();
 
   public ctx: CanvasRenderingContext2D | null = null;
@@ -230,14 +231,14 @@ export class BaseChartDirective<
   >['options'] {
     return [
       {
-        onHover: (event: ChartEvent, active: object[]) => {
+        onHover: (event: ChartEvent, active: ActiveElement[]) => {
           if (!this.chartHover.observed && !this.chartHover.observers?.length) {
             return;
           }
 
           this.zone.run(() => this.chartHover.emit({ event, active }));
         },
-        onClick: (event?: ChartEvent, active?: object[]) => {
+        onClick: (event?: ChartEvent, active?: ActiveElement[]) => {
           if (!this.chartClick.observed && !this.chartClick.observers?.length) {
             return;
           }

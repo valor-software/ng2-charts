@@ -1,5 +1,5 @@
 import { Component, ChangeDetectionStrategy } from '@angular/core';
-import { ChartData, ChartEvent, ChartType } from 'chart.js';
+import { ActiveElement, ChartData, ChartEvent, ChartType } from 'chart.js';
 import { BaseChartDirective } from 'ng2-charts';
 import { ChartHostComponent } from '../chart-host/chart-host.component';
 
@@ -34,7 +34,7 @@ export class DoughnutChartComponent {
     active,
   }: {
     event: ChartEvent;
-    active: object[];
+    active: ActiveElement[];
   }): void {
     console.log(event, active);
   }
@@ -44,7 +44,7 @@ export class DoughnutChartComponent {
     active,
   }: {
     event: ChartEvent;
-    active: object[];
+    active: ActiveElement[];
   }): void {
     console.log(event, active);
   }

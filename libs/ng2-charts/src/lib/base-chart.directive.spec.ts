@@ -2,14 +2,10 @@ import { BaseChartDirective } from './base-chart.directive';
 import { ThemeService } from './theme.service';
 import { provideCharts, withDefaultRegisterables } from './ng-charts.provider';
 import { By } from '@angular/platform-browser';
-import {
-  ComponentFixture,
-  fakeAsync,
-  TestBed,
-  tick,
-} from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import {
+  ArcElement,
   Chart,
   ChartData,
   ChartDataset,
@@ -345,45 +341,58 @@ describe('BaseChartDirective', () => {
     });
   });
 
-  it('should emit when the chart is clicked', fakeAsync(() => {
+  it('emits typed active elements for native pointer events', async () => {
+    element.type = 'doughnut';
+    element.options = { responsive: false, animation: false };
+    element.data = { labels: ['A', 'B'], datasets: [{ data: [1, 1] }] };
     fixture.detectChanges();
-
-    const canvas = fixture.nativeElement.querySelector('canvas');
-
-    const event = new MouseEvent(
-      // "click",
-      'chartClick',
-      {
-        clientX: canvas.getBoundingClientRect().left + 50,
-        clientY: canvas.getBoundingClientRect().top + 50,
-      },
+    const chart = directive.chart!;
+    const point = (
+      chart.getDatasetMeta(0).data[1] as ArcElement
+    ).getCenterPoint(true);
+    const hover = jest.fn();
+    const click = jest.fn();
+    directive.chartHover.subscribe(({ event, active }) =>
+      hover(event.type, active[0]?.datasetIndex, active[0]?.index),
+    );
+    directive.chartClick.subscribe(({ event, active }) =>
+      click(event?.type, active?.[0]?.datasetIndex, active?.[0]?.index),
     );
 
-    canvas.dispatchEvent(event);
+    for (const type of ['mousemove', 'click']) {
+      chart.canvas.dispatchEvent(
+        new MouseEvent(type, {
+          clientX: point.x,
+          clientY: point.y,
+        }),
+      );
+      await new Promise(requestAnimationFrame);
+    }
 
-    tick(25);
-
-    expect(element.click).toHaveBeenCalled();
-  }));
-
-  it('should emit when the chart is hovered', fakeAsync(() => {
-    fixture.detectChanges();
-
-    const canvas = fixture.nativeElement.querySelector('canvas');
-
-    const event = new MouseEvent(
-      // "mousemove",
-      'chartHover',
-      {
-        clientX: canvas.getBoundingClientRect().left + 50,
-        clientY: canvas.getBoundingClientRect().top + 50,
-      },
-    );
-
-    canvas.dispatchEvent(event);
-
-    tick(25);
-
+    expect(hover).toHaveBeenCalledWith('mousemove', 0, 1);
+    expect(click).toHaveBeenCalledWith('click', 0, 1);
+    expect(element.click).toHaveBeenCalledTimes(1);
     expect(element.hover).toHaveBeenCalled();
-  }));
+  });
+
+  it('preserves custom click callback precedence', async () => {
+    const onClick = jest.fn();
+    element.type = 'pie';
+    element.options = { responsive: false, animation: false, onClick };
+    element.data = { labels: ['A'], datasets: [{ data: [1] }] };
+    fixture.detectChanges();
+    const chart = directive.chart!;
+    const point = (
+      chart.getDatasetMeta(0).data[0] as ArcElement
+    ).getCenterPoint(true);
+    chart.canvas.dispatchEvent(
+      new MouseEvent('click', {
+        clientX: point.x,
+        clientY: point.y,
+      }),
+    );
+    await new Promise(requestAnimationFrame);
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(element.click).not.toHaveBeenCalled();
+  });
 });

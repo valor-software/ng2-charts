@@ -1,5 +1,10 @@
 import { Component, ViewChild, ChangeDetectionStrategy } from '@angular/core';
-import { ChartConfiguration, ChartData, ChartEvent } from 'chart.js';
+import {
+  ActiveElement,
+  ChartConfiguration,
+  ChartData,
+  ChartEvent,
+} from 'chart.js';
 import { BaseChartDirective } from 'ng2-charts';
 import { MatButton } from '@angular/material/button';
 import { ChartHostComponent } from '../chart-host/chart-host.component';
@@ -49,7 +54,7 @@ export class BarChartComponent {
     active,
   }: {
     event?: ChartEvent;
-    active?: object[];
+    active?: ActiveElement[];
   }): void {
     console.log(event, active);
   }
@@ -59,7 +64,7 @@ export class BarChartComponent {
     active,
   }: {
     event?: ChartEvent;
-    active?: object[];
+    active?: ActiveElement[];
   }): void {
     console.log(event, active);
   }
