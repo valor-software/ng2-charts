@@ -47,6 +47,13 @@ describe('BaseChartDirective', () => {
   let element: TestComponent;
   let directive: BaseChartDirective;
 
+  function renderedChart() {
+    if (!directive.chart) {
+      throw new Error('Expected the chart to be rendered');
+    }
+    return directive.chart;
+  }
+
   beforeEach(() => {
     TestBed.configureTestingModule({
       providers: [provideCharts(withDefaultRegisterables())],
@@ -119,7 +126,7 @@ describe('BaseChartDirective', () => {
     element.legend = false;
     element.data = { labels: ['A'], datasets: [{ data: [1] }] };
     fixture.detectChanges();
-    const chart = directive.chart!;
+    const chart = renderedChart();
     const update = jest.spyOn(chart, 'update');
     const afterUpdate = jest.fn();
 
@@ -154,8 +161,8 @@ describe('BaseChartDirective', () => {
     element.labels = ['A'];
     element.datasets = [{ data: [1] }];
     fixture.detectChanges();
-    directive.chart!.data.labels = ['live'];
-    directive.chart!.data.datasets = [{ data: [42] }];
+    renderedChart().data.labels = ['live'];
+    renderedChart().data.datasets = [{ data: [42] }];
 
     element.legend = false;
     fixture.detectChanges();
@@ -169,7 +176,7 @@ describe('BaseChartDirective', () => {
     expect(directive.chart?.data.labels).toEqual(['B']);
     expect(directive.chart?.data.datasets[0].data).toEqual([42]);
 
-    directive.chart!.data.labels = ['live again'];
+    renderedChart().data.labels = ['live again'];
     element.legend = false;
     element.datasets = [{ data: [2] }];
     fixture.detectChanges();
@@ -184,7 +191,7 @@ describe('BaseChartDirective', () => {
     element.plugins = original;
     Object.freeze(original);
     fixture.detectChanges();
-    const chart = directive.chart!;
+    const chart = renderedChart();
     first.afterUpdate.mockClear();
     second.afterUpdate.mockClear();
 
@@ -238,7 +245,7 @@ describe('BaseChartDirective', () => {
       element.type = 'doughnut';
       element.data = { labels: ['A'], datasets: [{ data: [1] }] };
       fixture.detectChanges();
-      const chart = directive.chart!;
+      const chart = renderedChart();
       chart.options.maintainAspectRatio = false;
 
       theme.setColorschemesOptions({
@@ -276,7 +283,7 @@ describe('BaseChartDirective', () => {
       borderColor: 'red',
     });
     fixture.detectChanges();
-    const chart = directive.chart!;
+    const chart = renderedChart();
     expect(chart.scales['extra']).toBeDefined();
     expect(chart.options.scales?.['x']?.ticks?.color).toBe('blue');
 
@@ -346,7 +353,7 @@ describe('BaseChartDirective', () => {
     element.options = { responsive: false, animation: false };
     element.data = { labels: ['A', 'B'], datasets: [{ data: [1, 1] }] };
     fixture.detectChanges();
-    const chart = directive.chart!;
+    const chart = renderedChart();
     const point = (
       chart.getDatasetMeta(0).data[1] as ArcElement
     ).getCenterPoint(true);
@@ -381,7 +388,7 @@ describe('BaseChartDirective', () => {
     element.options = { responsive: false, animation: false, onClick };
     element.data = { labels: ['A'], datasets: [{ data: [1] }] };
     fixture.detectChanges();
-    const chart = directive.chart!;
+    const chart = renderedChart();
     const point = (
       chart.getDatasetMeta(0).data[0] as ArcElement
     ).getCenterPoint(true);
