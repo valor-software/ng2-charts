@@ -73,6 +73,7 @@ export class BaseChartDirective<
 
   public ctx: CanvasRenderingContext2D | null = null;
   public chart?: Chart<TType, TData, TLabel>;
+  private chartConfig?: ChartConfiguration<TType, TData, TLabel>;
 
   private subs: Subscription[] = [];
   private themeOverrides: ChartConfiguration['options'] = {};
@@ -119,27 +120,30 @@ export class BaseChartDirective<
     ) {
       this.render();
     } else if (this.chart) {
-      const config = this.getChartConfiguration();
+      const data = this.getChartData();
+      const options = this.getChartOptions();
       const legendChanged = !!changes['legend'];
 
       if (!legendChanged || changes['data']) {
-        Object.assign(this.chart.config.data, config.data);
+        Object.assign(this.chart.config.data, data);
       } else if (!this.data) {
         // Preserve live edits to any split input untouched by a legend toggle.
         if (changes['labels']) {
-          this.chart.data.labels = config.data.labels;
+          this.chart.data.labels = data.labels;
         }
         if (changes['datasets']) {
-          this.chart.data.datasets = config.data.datasets;
+          this.chart.data.datasets = data.datasets;
         }
       }
-      if ((!legendChanged || changes['plugins']) && this.chart.config.plugins) {
-        Object.assign(this.chart.config.plugins, config.plugins);
+      if (changes['plugins'] && this.chartConfig) {
+        // Chart.js exposes a read-only plugin list. Replace it on the original
+        // configuration so neither the previous input nor its owner is mutated.
+        this.chartConfig.plugins = this.plugins;
       }
-      if (legendChanged && config.options) {
-        this.chart.options = config.options;
-      } else if (config.options && this.chart.config.options) {
-        Object.assign(this.chart.config.options, config.options);
+      if (legendChanged && options) {
+        this.chart.options = options;
+      } else if (options && this.chart.config.options) {
+        Object.assign(this.chart.config.options, options);
       }
 
       this.update();
@@ -150,6 +154,7 @@ export class BaseChartDirective<
     if (this.chart) {
       this.chart.destroy();
       this.chart = void 0;
+      this.chartConfig = undefined;
     }
     this.subs.forEach((s) => s.unsubscribe());
   }
@@ -163,13 +168,12 @@ export class BaseChartDirective<
       this.chart.destroy();
     }
 
-    return this.zone.runOutsideAngular(
-      () =>
-        (this.chart = new Chart(
-          this.ctx as CanvasRenderingContext2D,
-          this.getChartConfiguration(),
-        )),
-    );
+    const ctx = this.ctx;
+    return this.zone.runOutsideAngular(() => {
+      this.chartConfig = this.getChartConfiguration();
+      this.chart = new Chart(ctx, this.chartConfig);
+      return this.chart;
+    });
   }
 
   public update(mode?: UpdateMode): void {

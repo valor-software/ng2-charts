@@ -8,11 +8,12 @@ import {
   tick,
 } from '@angular/core/testing';
 import { ChangeDetectionStrategy, Component } from '@angular/core';
-import { ChartData, ChartDataset, Plugin } from 'chart.js';
+import { Chart, ChartData, ChartDataset, ChartType, Plugin } from 'chart.js';
 
 @Component({
   template:
     '<canvas baseChart' +
+    ' [type]="type"' +
     ' [data]="data"' +
     ' [datasets]="datasets"' +
     ' [labels]="labels"' +
@@ -25,6 +26,7 @@ import { ChartData, ChartDataset, Plugin } from 'chart.js';
   imports: [BaseChartDirective],
 })
 class TestComponent {
+  public type: ChartType = 'bar';
   public data?: ChartData;
   public datasets?: ChartDataset[];
   public labels?: string[];
@@ -167,6 +169,60 @@ describe('BaseChartDirective', () => {
     fixture.detectChanges();
     expect(directive.chart?.data.labels).toEqual(['live again']);
     expect(directive.chart?.data.datasets[0].data).toEqual([2]);
+  });
+
+  it('removes local plugins without mutating previous plugin inputs', () => {
+    const first = { id: 'first', afterUpdate: jest.fn() };
+    const second = { id: 'second', afterUpdate: jest.fn() };
+    const original = [first, second];
+    element.plugins = original;
+    Object.freeze(original);
+    fixture.detectChanges();
+    const chart = directive.chart!;
+    first.afterUpdate.mockClear();
+    second.afterUpdate.mockClear();
+
+    element.plugins = [second];
+    fixture.detectChanges();
+    expect(chart.config.plugins).toEqual([second]);
+    expect(first.afterUpdate).not.toHaveBeenCalled();
+    expect(second.afterUpdate).toHaveBeenCalledTimes(1);
+
+    element.plugins = [];
+    fixture.detectChanges();
+    expect(directive.chart).toBe(chart);
+    expect(chart.config.plugins).toEqual([]);
+    expect(second.afterUpdate).toHaveBeenCalledTimes(1);
+    expect(original).toEqual([first, second]);
+  });
+
+  it('disposes the original plugins before changing chart type', () => {
+    const original = { id: 'original', beforeDestroy: jest.fn() };
+    const replacement = { id: 'replacement', beforeDestroy: jest.fn() };
+    element.plugins = [original];
+    fixture.detectChanges();
+
+    // Global registration invalidates the cached plugin descriptors.
+    const globalPlugin = { id: 'globalTestPlugin' };
+    Chart.register(globalPlugin);
+    try {
+      element.type = 'pie';
+      element.plugins = [replacement];
+      fixture.detectChanges();
+      expect(original.beforeDestroy).toHaveBeenCalledTimes(1);
+      expect(replacement.beforeDestroy).not.toHaveBeenCalled();
+      expect(directive.chart?.config.plugins).toEqual([replacement]);
+    } finally {
+      Chart.unregister(globalPlugin);
+    }
+  });
+
+  it('keeps in-place plugin edits visible to manual updates', () => {
+    fixture.detectChanges();
+    const afterUpdate = jest.fn();
+    element.plugins.push({ id: 'added', afterUpdate });
+    directive.update('none');
+    expect(afterUpdate).toHaveBeenCalledTimes(1);
   });
 
   describe('isDatasetHidden', () => {
