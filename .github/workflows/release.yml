@@ -46,12 +46,12 @@ jobs:
         if: ${{ !github.event.release.prerelease }}
 
       - name: Upload lib
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ng2-charts
           path: dist/libs/ng2-charts
       - name: Upload docs
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ng2-charts-docs
           path: dist/apps/ng2-charts-demo/browser
@@ -68,7 +68,7 @@ jobs:
           cache: npm
           node-version: 22
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: ng2-charts
           path: dist
@@ -110,12 +110,12 @@ jobs:
         with:
           ref: 'gh-pages'
           fetch-depth: 0
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         if: ${{ github.event.release.prerelease }}
         with:
           name: ng2-charts-docs
           path: next
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         if: ${{ !github.event.release.prerelease }}
         with:
           name: ng2-charts-docs
