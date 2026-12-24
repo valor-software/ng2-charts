@@ -118,30 +118,31 @@ export class BaseChartDirective<
       propertyNames.every((key) => changes[key].isFirstChange())
     ) {
       this.render();
-    } else {
-      // For legend changes, we need to update the chart options and re-render
-      if (this.chart && changes['legend']) {
-        const config = this.getChartConfiguration();
-        if (config.options) {
-          this.chart.options = config.options;
-        }
-        this.update();
-      } else if (this.chart) {
-        const config = this.getChartConfiguration();
+    } else if (this.chart) {
+      const config = this.getChartConfiguration();
+      const legendChanged = !!changes['legend'];
 
-        // Using assign to avoid changing the original object reference
-        if (config.data && this.chart.config.data) {
-          Object.assign(this.chart.config.data, config.data);
+      if (!legendChanged || changes['data']) {
+        Object.assign(this.chart.config.data, config.data);
+      } else if (!this.data) {
+        // Preserve live edits to any split input untouched by a legend toggle.
+        if (changes['labels']) {
+          this.chart.data.labels = config.data.labels;
         }
-        if (config.plugins && this.chart.config.plugins) {
-          Object.assign(this.chart.config.plugins, config.plugins);
+        if (changes['datasets']) {
+          this.chart.data.datasets = config.data.datasets;
         }
-        if (config.options && this.chart.config.options) {
-          Object.assign(this.chart.config.options, config.options);
-        }
-
-        this.update();
       }
+      if ((!legendChanged || changes['plugins']) && this.chart.config.plugins) {
+        Object.assign(this.chart.config.plugins, config.plugins);
+      }
+      if (legendChanged && config.options) {
+        this.chart.options = config.options;
+      } else if (config.options && this.chart.config.options) {
+        Object.assign(this.chart.config.options, config.options);
+      }
+
+      this.update();
     }
   }
 

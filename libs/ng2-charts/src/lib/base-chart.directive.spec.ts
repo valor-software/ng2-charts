@@ -8,7 +8,7 @@ import {
   tick,
 } from '@angular/core/testing';
 import { ChangeDetectionStrategy, Component } from '@angular/core';
-import { ChartData, ChartDataset } from 'chart.js';
+import { ChartData, ChartDataset, Plugin } from 'chart.js';
 
 @Component({
   template:
@@ -16,6 +16,8 @@ import { ChartData, ChartDataset } from 'chart.js';
     ' [data]="data"' +
     ' [datasets]="datasets"' +
     ' [labels]="labels"' +
+    ' [legend]="legend"' +
+    ' [plugins]="plugins"' +
     ' (chartClick)="click()"' +
     ' (chartHover)="hover()"></canvas>',
   standalone: true,
@@ -26,6 +28,8 @@ class TestComponent {
   public data?: ChartData;
   public datasets?: ChartDataset[];
   public labels?: string[];
+  public legend?: boolean;
+  public plugins: Plugin[] = [];
   public click = jest.fn();
   public hover = jest.fn();
 }
@@ -101,6 +105,68 @@ describe('BaseChartDirective', () => {
     expect(
       directive.chart?.data?.labels && directive.chart?.data?.labels[0],
     ).not.toEqual('Answers');
+  });
+
+  it('applies legend, data and plugin changes in one update', () => {
+    element.legend = false;
+    element.data = { labels: ['A'], datasets: [{ data: [1] }] };
+    fixture.detectChanges();
+    const chart = directive.chart!;
+    const update = jest.spyOn(chart, 'update');
+    const afterUpdate = jest.fn();
+
+    element.legend = true;
+    element.data = { labels: ['B'], datasets: [{ data: [2] }] };
+    element.plugins = [{ id: 'new', afterUpdate }];
+    fixture.detectChanges();
+
+    expect(directive.chart).toBe(chart);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(chart.options.plugins?.legend?.display).toBe(true);
+    expect(chart.data.labels).toEqual(['B']);
+    expect(chart.data.datasets[0].data).toEqual([2]);
+    expect(afterUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it('updates separate labels and datasets when hiding the legend', () => {
+    element.legend = true;
+    fixture.detectChanges();
+    element.legend = false;
+    element.labels = ['B'];
+    element.datasets = [{ data: [2] }];
+    fixture.detectChanges();
+
+    expect(directive.chart?.options.plugins?.legend?.display).toBe(false);
+    expect(directive.chart?.data.labels).toEqual(['B']);
+    expect(directive.chart?.data.datasets[0].data).toEqual([2]);
+  });
+
+  it('preserves live edits to unchanged inputs when toggling the legend', () => {
+    element.legend = true;
+    element.labels = ['A'];
+    element.datasets = [{ data: [1] }];
+    fixture.detectChanges();
+    directive.chart!.data.labels = ['live'];
+    directive.chart!.data.datasets = [{ data: [42] }];
+
+    element.legend = false;
+    fixture.detectChanges();
+
+    expect(directive.chart?.data.labels).toEqual(['live']);
+    expect(directive.chart?.data.datasets[0].data).toEqual([42]);
+
+    element.legend = true;
+    element.labels = ['B'];
+    fixture.detectChanges();
+    expect(directive.chart?.data.labels).toEqual(['B']);
+    expect(directive.chart?.data.datasets[0].data).toEqual([42]);
+
+    directive.chart!.data.labels = ['live again'];
+    element.legend = false;
+    element.datasets = [{ data: [2] }];
+    fixture.detectChanges();
+    expect(directive.chart?.data.labels).toEqual(['live again']);
+    expect(directive.chart?.data.datasets[0].data).toEqual([2]);
   });
 
   describe('isDatasetHidden', () => {
