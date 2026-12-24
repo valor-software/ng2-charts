@@ -77,6 +77,7 @@ export class BaseChartDirective<
 
   private subs: Subscription[] = [];
   private themeOverrides: ChartConfiguration['options'] = {};
+  private themeKeys: string[] = [];
   private element = inject(ElementRef);
   private zone = inject(NgZone);
   private themeService = inject(ThemeService);
@@ -201,10 +202,21 @@ export class BaseChartDirective<
   }
 
   private themeChanged(options: ChartConfiguration['options']): void {
+    const previousKeys = this.themeKeys;
+    this.themeKeys = Object.keys(options ?? {});
     this.themeOverrides = options;
     if (this.chart) {
-      if (this.chart.config.options) {
-        Object.assign(this.chart.config.options, this.getChartOptions());
+      const current = this.chart.config.options;
+      const next = this.getChartOptions();
+      if (current && next) {
+        // Remove only keys contributed by the old theme. Chart.js rebuilds
+        // default scales on update and unrelated live options stay intact.
+        for (const key of previousKeys) {
+          if (!Object.prototype.hasOwnProperty.call(next, key)) {
+            Reflect.deleteProperty(current, key);
+          }
+        }
+        Object.assign(current, next);
       }
 
       this.update();

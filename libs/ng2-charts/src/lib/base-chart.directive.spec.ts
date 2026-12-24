@@ -1,4 +1,5 @@
 import { BaseChartDirective } from './base-chart.directive';
+import { ThemeService } from './theme.service';
 import { provideCharts, withDefaultRegisterables } from './ng-charts.provider';
 import { By } from '@angular/platform-browser';
 import {
@@ -8,7 +9,14 @@ import {
   tick,
 } from '@angular/core/testing';
 import { ChangeDetectionStrategy, Component } from '@angular/core';
-import { Chart, ChartData, ChartDataset, ChartType, Plugin } from 'chart.js';
+import {
+  Chart,
+  ChartData,
+  ChartDataset,
+  ChartOptions,
+  ChartType,
+  Plugin,
+} from 'chart.js';
 
 @Component({
   template:
@@ -19,6 +27,7 @@ import { Chart, ChartData, ChartDataset, ChartType, Plugin } from 'chart.js';
     ' [labels]="labels"' +
     ' [legend]="legend"' +
     ' [plugins]="plugins"' +
+    ' [options]="options"' +
     ' (chartClick)="click()"' +
     ' (chartHover)="hover()"></canvas>',
   standalone: true,
@@ -32,6 +41,7 @@ class TestComponent {
   public labels?: string[];
   public legend?: boolean;
   public plugins: Plugin[] = [];
+  public options?: ChartOptions;
   public click = jest.fn();
   public hover = jest.fn();
 }
@@ -223,6 +233,63 @@ describe('BaseChartDirective', () => {
     element.plugins.push({ id: 'added', afterUpdate });
     directive.update('none');
     expect(afterUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([{}, undefined])(
+    'clears theme-only scales on reset to %p',
+    (reset) => {
+      const theme = TestBed.inject(ThemeService);
+      element.type = 'doughnut';
+      element.data = { labels: ['A'], datasets: [{ data: [1] }] };
+      fixture.detectChanges();
+      const chart = directive.chart!;
+      chart.options.maintainAspectRatio = false;
+
+      theme.setColorschemesOptions({
+        scales: { x: { ticks: { color: 'red' } }, y: {} },
+      });
+      expect(Object.keys(chart.scales)).toEqual(
+        expect.arrayContaining(['x', 'y']),
+      );
+      theme.setColorschemesOptions(reset);
+
+      expect(directive.chart).toBe(chart);
+      expect(Object.keys(chart.scales)).toEqual([]);
+      expect(chart.options.maintainAspectRatio).toBe(false);
+    },
+  );
+
+  it('remembers applied keys even if the caller mutates the prior theme', () => {
+    const theme = TestBed.inject(ThemeService);
+    const overrides: ChartOptions = { color: 'red' };
+    fixture.detectChanges();
+    theme.setColorschemesOptions(overrides);
+    expect(directive.chart?.options.color).toBe('red');
+
+    delete overrides.color;
+    theme.setColorschemesOptions({});
+    expect(directive.chart?.options.color).not.toBe('red');
+  });
+
+  it('retains chart-specific scales and options when replacing a theme', () => {
+    const theme = TestBed.inject(ThemeService);
+    element.data = { labels: ['A'], datasets: [{ data: [1] }] };
+    element.options = { scales: { x: { ticks: { color: 'blue' } } } };
+    theme.setColorschemesOptions({
+      scales: { x: { ticks: { color: 'red' } }, extra: { axis: 'y' } },
+      borderColor: 'red',
+    });
+    fixture.detectChanges();
+    const chart = directive.chart!;
+    expect(chart.scales['extra']).toBeDefined();
+    expect(chart.options.scales?.['x']?.ticks?.color).toBe('blue');
+
+    theme.setColorschemesOptions({ color: 'green' });
+    expect(chart.scales['extra']).toBeUndefined();
+    expect(chart.options.scales?.['x']?.ticks?.color).toBe('blue');
+    expect(chart.scales['y']).toBeDefined();
+    expect(chart.options.borderColor).not.toBe('red');
+    expect(chart.options.color).toBe('green');
   });
 
   describe('isDatasetHidden', () => {
