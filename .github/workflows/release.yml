@@ -18,11 +18,13 @@ jobs:
           TAG: ${{ github.event.release.tag_name }}
 
   build:
+    env:
+      NX_NO_CLOUD: 'true'
     runs-on: ubuntu-latest
     needs: setup
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           cache: npm
           node-version: 22
@@ -60,8 +62,8 @@ jobs:
       - build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           cache: npm
           node-version: 22
@@ -104,7 +106,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: 'gh-pages'
           fetch-depth: 0
@@ -134,7 +136,7 @@ jobs:
     needs: publish-docs
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: 'master'
       - run: npm version patch
