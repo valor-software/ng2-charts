@@ -12,7 +12,6 @@ import {
 import { DOCUMENT } from '@angular/common';
 import { Router, RouterLink, RouterOutlet } from '@angular/router';
 import { MatTabGroup } from '@angular/material/tabs';
-import { ChartOptions } from 'chart.js';
 import { ThemeService } from 'ng2-charts';
 import { MatToolbar } from '@angular/material/toolbar';
 import { MatSlideToggle } from '@angular/material/slide-toggle';
@@ -50,30 +49,11 @@ export class AppComponent implements AfterViewInit {
   public themeChanged() {
     this.renderer.removeClass(this.document.body, darkThemeClass);
 
-    let overrides: ChartOptions;
-
     if (this.isDarkTheme) {
       this.renderer.addClass(this.document.body, darkThemeClass);
 
-      overrides = {
-        scales: {
-          x: {
-            ticks: {
-              color: 'white',
-            },
-            grid: {
-              color: 'rgba(255,255,255,0.1)',
-            },
-          },
-          y: {
-            ticks: {
-              color: 'white',
-            },
-            grid: {
-              color: 'rgba(255,255,255,0.1)',
-            },
-          },
-        },
+      this.themeService.setColorschemesOptions({
+        color: 'white',
         plugins: {
           legend: {
             labels: {
@@ -84,15 +64,10 @@ export class AppComponent implements AfterViewInit {
             color: 'white',
           },
         },
-      };
+      });
     } else {
-      overrides = {
-        scales: undefined,
-        plugins: undefined,
-      };
+      this.themeService.setColorschemesOptions(undefined);
     }
-
-    this.themeService.setColorschemesOptions(overrides);
   }
 
   @ViewChild('tabGroup', { static: true }) tabGroup: MatTabGroup | undefined;

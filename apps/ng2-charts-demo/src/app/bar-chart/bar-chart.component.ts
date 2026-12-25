@@ -1,5 +1,10 @@
-import { Component, ViewChild, ChangeDetectionStrategy } from '@angular/core';
-import { ChartConfiguration, ChartData, ChartEvent } from 'chart.js';
+import {
+  Component,
+  ViewChild,
+  ChangeDetectionStrategy,
+  signal,
+} from '@angular/core';
+import { Chart, ChartConfiguration, ChartData, ChartEvent } from 'chart.js';
 import { BaseChartDirective } from 'ng2-charts';
 import { MatButton } from '@angular/material/button';
 import { ChartHostComponent } from '../chart-host/chart-host.component';
@@ -14,6 +19,7 @@ import { ChartHostComponent } from '../chart-host/chart-host.component';
 })
 export class BarChartComponent {
   @ViewChild(BaseChartDirective) chart: BaseChartDirective<'bar'> | undefined;
+  readonly legendStatus = signal('');
 
   public barChartOptions: ChartConfiguration<'bar'>['options'] = {
     // We use these empty structures as placeholders for dynamic theming.
@@ -26,6 +32,18 @@ export class BarChartComponent {
     plugins: {
       legend: {
         display: true,
+        onClick: (event, item, legend) => {
+          // Keep Chart.js's dataset toggle and notify Angular from the callback.
+          Chart.defaults.plugins.legend.onClick.call(
+            legend,
+            event,
+            item,
+            legend,
+          );
+          this.legendStatus.set(
+            `${item.text} is ${item.hidden ? 'hidden' : 'visible'}.`,
+          );
+        },
       },
       datalabels: {
         anchor: 'end',

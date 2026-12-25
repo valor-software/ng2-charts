@@ -20,9 +20,28 @@ In a workspace with several applications, pass `--project my-app` to target one.
 The bundled installer adds Chart.js and registers the chart providers. Import
 `BaseChartDirective` wherever you use its selector.
 
-If the CLI selects version 0.0.0, specify the matching major explicitly or use [manual setup](#manual-setup).
-For older versions that require Angular CDK, install a CDK major matching Angular.
-For example, Angular 18 uses `ng2-charts@7` and `@angular/cdk@18`.
+#### Troubleshooting older Angular workspaces
+
+If `ng add` selects `0.0.0` and reports that the package has no schematics,
+the CLI selected an old release before the installer ran. Remove that version with
+`npm uninstall ng2-charts` and specify the matching major explicitly.
+
+If npm reports an `ERESOLVE` conflict with Angular CDK, select the CDK major
+that matches your application first. Use the row for your Angular version.
+
+| Angular | Install the matching CDK      | Run the installer     |
+| ------- | ----------------------------- | --------------------- |
+| 17      | `npm install @angular/cdk@17` | `ng add ng2-charts@6` |
+| 18      | `npm install @angular/cdk@18` | `ng add ng2-charts@7` |
+| 20      | `npm install @angular/cdk@20` | `ng add ng2-charts@9` |
+
+These commands address version selection. On Angular 18 with bundler resolution
+and `skipLibCheck: false`, v7 can still report `TS2307` because its declarations
+import the private Chart.js path `chart.js/dist/types/utils`.
+
+Version 12 has no CDK peer. Its Angular peers specify a minimum version.
+Use the [compatibility table](#angular-version-compatibility-table) to choose a tested
+combination or follow [manual setup](#manual-setup) for Angular 22.
 
 ### Upgrading from v11
 
@@ -170,6 +189,10 @@ function onChartClick({ active }: { active?: object[] }) {
 
 Custom `options.onClick` and `options.onHover` callbacks replace the corresponding output handlers.
 A legend click uses the separate `options.plugins.legend.onClick` callback.
+Chart.js can run this callback outside Angular. Update a signal read by your template
+or call `ChangeDetectorRef.markForCheck()` after changing a field. The
+[bar example](https://valor-software.com/ng2-charts/bar) calls the default legend
+handler to toggle the dataset and uses a signal to display its new visibility.
 
 ### Plugins and updates
 
@@ -178,6 +201,11 @@ their original identity so plugins can call their methods. Replacing a binding l
 input unchanged, even if another chart uses it. Direct edits to `chart.data.labels` and
 `chart.data.datasets` still reach the current mutable `[data]` input. To update only one of
 several charts sharing data, supply a new data object to that chart.
+
+To animate from the current values, keep the dataset object and replace its `data`
+array. For example, set `sales.datasets[0].data = [20, 35]` and call `directive.update()`.
+Replacing the dataset object can restart its animation in Chart.js, even if the chart
+instance stays the same. Call `directive.update('none')` for an immediate redraw.
 
 Use `[plugins]` to manage the bound list. Replacing it keeps plugins added directly to the live chart
 unless the new input supplies a plugin with the same ID. After an in-place change to the bound array,
