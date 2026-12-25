@@ -289,6 +289,62 @@ describe('BaseChartDirective', () => {
     expect(chart.data.datasets[0].data).toEqual([1]);
   });
 
+  it('can exchange live data between two charts without linking their getters', () => {
+    const sibling = TestBed.createComponent(TestComponent);
+    element.data = { labels: ['A'], datasets: [{ data: [1] }] };
+    sibling.componentInstance.data = {
+      labels: ['B'],
+      datasets: [{ data: [2] }],
+    };
+    fixture.detectChanges();
+    sibling.detectChanges();
+    const other = sibling.debugElement
+      .query(By.directive(BaseChartDirective))
+      .injector.get(BaseChartDirective);
+    const chart = renderedChart();
+    sibling.componentInstance.data = chart.data;
+    element.data = other.chart?.data;
+    fixture.detectChanges();
+    sibling.detectChanges();
+    expect(chart.data.labels).toEqual(['B']);
+    expect(other.chart?.data.labels).toEqual(['A']);
+  });
+
+  it('retains class private state used by plugins without writing the next data into it', () => {
+    class Series {
+      #units = 'kWh';
+      labels = ['A'];
+      datasets = [{ data: [1] }];
+      get units() {
+        return this.#units;
+      }
+      value() {
+        return this.datasets[0].data[0] + this.#units;
+      }
+    }
+    const model = new Series();
+    element.data = model;
+    fixture.detectChanges();
+    const live = renderedChart().data as Series;
+    expect(live.units).toEqual('kWh');
+    expect(live.value()).toEqual('1kWh');
+    element.data = { labels: ['B'], datasets: [{ data: [2] }] };
+    fixture.detectChanges();
+    expect(model.value()).toEqual('1kWh');
+    expect(renderedChart().data.labels).toEqual(['B']);
+  });
+
+  it('keeps symbol metadata and serializes added axis labels', () => {
+    const units = Symbol('units');
+    const input = { labels: ['A'], datasets: [{ data: [1] }], [units]: 'kWh' };
+    element.data = input;
+    fixture.detectChanges();
+    const live = renderedChart().data;
+    expect(Reflect.get(live, units)).toBe('kWh');
+    live.xLabels = ['X'];
+    expect({ ...live }.xLabels).toEqual(['X']);
+  });
+
   it('updates separate labels and datasets when hiding the legend', () => {
     element.legend = true;
     fixture.detectChanges();

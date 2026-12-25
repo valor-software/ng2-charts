@@ -49,18 +49,45 @@ function removeMatchingValues(current: unknown, previous: unknown): void {
   }
 }
 
+const dataContainers = new WeakSet<object>();
+
 // A plugin can retain chart.data. Rebind its fields without assigning into
 // the old input. Direct edits still reach the current mutable input.
 function bindChartData<T extends ChartType, D, L>(
   input: ChartData<T, D, L>,
-  live: ChartData<T, D, L> = Object.create(Object.getPrototypeOf(input)),
+  current?: ChartData<T, D, L>,
 ): ChartData<T, D, L> {
-  // The host can bind chart.data itself. Snapshot it before replacing getters.
-  if (input === live) input = { ...live };
+  // Preserve class instances, including private fields used by plugin methods.
+  // Chart.js assigns both fields on initialization, so read-only models still
+  // need the writable container below.
+  if (
+    !isPlainObject(input) &&
+    ['datasets', 'labels'].every((key) => {
+      const field =
+        Object.getOwnPropertyDescriptor(input, key) ??
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), key);
+      return field ? field.writable || field.set : Object.isExtensible(input);
+    })
+  ) {
+    return input;
+  }
+
+  // A host can bind chart.data back to itself or swap two live charts.
+  // Snapshot the values and leave the source container intact in both cases.
+  const fromChart = dataContainers.has(input);
+  if (fromChart) input = { ...input };
+  const live: ChartData<T, D, L> =
+    !fromChart &&
+    current &&
+    dataContainers.has(current) &&
+    Object.isExtensible(current)
+      ? current
+      : Object.create(Object.getPrototypeOf(input));
+  dataContainers.add(live);
   // Include plugin metadata as well as ChartData fields implemented by getters.
   const keys = new Set([
-    ...Object.keys(live),
-    ...Object.keys(input),
+    ...Reflect.ownKeys(live),
+    ...Reflect.ownKeys(input),
     'datasets',
     'labels',
     'xLabels',
@@ -71,7 +98,8 @@ function bindChartData<T extends ChartType, D, L>(
     let value: unknown = key in input ? last : Reflect.get(live, key);
     Object.defineProperty(live, key, {
       configurable: true,
-      enumerable: key in input || key in live || key === 'labels',
+      enumerable:
+        Object.getOwnPropertyDescriptor(input, key)?.enumerable ?? true,
       get() {
         const next: unknown = Reflect.get(input, key);
         if (next !== last) {
@@ -213,7 +241,8 @@ export class BaseChartDirective<
       const legendChanged = !!changes['legend'];
 
       if (changes['data']) {
-        bindChartData(data, this.chart.data);
+        const bound = bindChartData(data, this.chart.data);
+        if (bound !== this.chart.data) this.chart.data = bound;
       } else if (!legendChanged) {
         Object.assign(this.chart.config.data, data);
       } else if (!this.data) {

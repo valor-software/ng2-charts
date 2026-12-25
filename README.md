@@ -377,7 +377,8 @@ A legend click uses the separate `options.plugins.legend.onClick` callback.
 
 ### Plugins and updates
 
-Each chart keeps its own data container and plugin list. Replacing a binding leaves the previous
+Each chart keeps its own plugin list and wraps plain data objects. Writable class instances keep
+their original identity so plugins can call their methods. Replacing a binding leaves the previous
 input unchanged, even if another chart uses it. Direct edits to `chart.data.labels` and
 `chart.data.datasets` still reach the current mutable `[data]` input. To update only one of
 several charts sharing data, supply a new data object to that chart.
