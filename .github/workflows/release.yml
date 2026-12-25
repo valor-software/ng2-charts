@@ -18,11 +18,13 @@ jobs:
           TAG: ${{ github.event.release.tag_name }}
 
   build:
+    env:
+      NX_NO_CLOUD: 'true'
     runs-on: ubuntu-latest
     needs: setup
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           cache: npm
           node-version: 22
@@ -44,12 +46,12 @@ jobs:
         if: ${{ !github.event.release.prerelease }}
 
       - name: Upload lib
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ng2-charts
           path: dist/libs/ng2-charts
       - name: Upload docs
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ng2-charts-docs
           path: dist/apps/ng2-charts-demo/browser
@@ -60,13 +62,13 @@ jobs:
       - build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           cache: npm
           node-version: 22
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: ng2-charts
           path: dist
@@ -104,16 +106,16 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: 'gh-pages'
           fetch-depth: 0
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         if: ${{ github.event.release.prerelease }}
         with:
           name: ng2-charts-docs
           path: next
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         if: ${{ !github.event.release.prerelease }}
         with:
           name: ng2-charts-docs
@@ -124,7 +126,7 @@ jobs:
           git commit -m "ci: gh-pages update"
         continue-on-error: true
       - name: push to gh-pages
-        uses: ad-m/github-push-action@v0.8.0
+        uses: ad-m/github-push-action@v1.3.0
         continue-on-error: true
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
@@ -134,7 +136,7 @@ jobs:
     needs: publish-docs
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: 'master'
       - run: npm version patch
