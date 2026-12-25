@@ -13,6 +13,22 @@ test(`navigate to main Demo page and check info`, async ({ page }) => {
   return expect(page.locator(mainContentSelector)).toBeVisible();
 });
 
+test('bar legend clicks update the status without another pointer event', async ({
+  page,
+}) => {
+  await page.goto('/bar');
+  const canvas = page.locator('app-bar-chart canvas');
+  const status = page.locator('app-bar-chart output');
+  await expect(canvas).toBeVisible();
+  // The two legend entries are centered above the plot.
+  const center = await canvas.evaluate((element) => element.clientWidth / 2);
+  const position = { x: center - 45, y: 16 };
+  await canvas.click({ position });
+  await expect(status).toHaveText('Series A is hidden.');
+  await canvas.click({ position });
+  await expect(status).toHaveText('Series A is visible.');
+});
+
 test('pie controls keep the chart working with a top or left legend', async ({
   page,
 }) => {

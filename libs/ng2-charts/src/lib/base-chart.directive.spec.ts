@@ -101,6 +101,60 @@ describe('BaseChartDirective', () => {
     expect(directive.chart?.data.datasets).toEqual(element.datasets);
   });
 
+  it('continues an interrupted pie animation and exposes the latest plugin data', async () => {
+    const dataset = { data: [1, 3] };
+    const data = (extra: string) => ({ datasets: [dataset], extra });
+    let drawn: unknown;
+    element.type = 'pie';
+    element.options = {
+      responsive: false,
+      animation: { duration: 1000, easing: 'linear' },
+    };
+    element.plugins = [
+      {
+        id: 'read-metadata',
+        afterDraw: (chart) => {
+          drawn = Reflect.get(chart.data, 'extra');
+        },
+      },
+    ];
+    element.data = data('initial');
+
+    // Chart.js samples Date.now() on animation frames. Advance its clock
+    // independently of the time it takes CI to draw each frame.
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(1000);
+    const frameAt = async (time: number) => {
+      clock.mockReturnValue(time);
+      await new Promise(requestAnimationFrame);
+    };
+    try {
+      fixture.detectChanges();
+      const chart = renderedChart();
+      const arc = chart.getDatasetMeta(0).data[0] as ArcElement;
+      await frameAt(2000);
+      expect(arc.circumference).toBeCloseTo(Math.PI / 2);
+
+      dataset.data = [3, 1];
+      element.data = data('intermediate');
+      fixture.detectChanges();
+      await frameAt(2500);
+      expect(arc.circumference).toBeCloseTo(Math.PI);
+      expect(drawn).toBe('intermediate');
+
+      dataset.data = [1, 2];
+      element.data = data('final');
+      fixture.detectChanges();
+      expect(renderedChart()).toBe(chart);
+      expect(chart.getDatasetMeta(0).data[0]).toBe(arc);
+      expect(arc.circumference).toBeCloseTo(Math.PI);
+      await frameAt(3500);
+      expect(arc.circumference).toBeCloseTo((2 * Math.PI) / 3);
+      expect(drawn).toBe('final');
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it('should not merge labels when updating data', () => {
     fixture.detectChanges();
 
@@ -712,6 +766,42 @@ describe('BaseChartDirective', () => {
     expect(chart.config.plugins).toEqual(element.plugins);
     expect(extra.afterUpdate).toHaveBeenCalledTimes(1);
   });
+
+  it.each(['doughnut', 'pie'] as const)(
+    'draws a fixed-size, three-series %s without unintended scales',
+    (type) => {
+      const theme = TestBed.inject(ThemeService);
+      element.type = type;
+      element.options = { responsive: false, animation: false };
+      element.labels = ['Download', 'In store', 'Mail'];
+      element.datasets = [
+        { data: [350, 450, 100] },
+        { data: [50, 150, 120] },
+        { data: [250, 130, 70] },
+      ];
+      fixture.detectChanges();
+      const chart = renderedChart();
+      const checkArcs = () => {
+        expect(Object.keys(chart.scales)).toEqual([]);
+        expect(
+          chart.getSortedVisibleDatasetMetas().map((m) => m.data.length),
+        ).toEqual([3, 3, 3]);
+        expect(() => chart.draw()).not.toThrow();
+      };
+      checkArcs();
+      theme.setColorschemesOptions({
+        plugins: { legend: { labels: { color: 'white' } } },
+      });
+      checkArcs();
+      theme.setColorschemesOptions({ scales: { x: {}, y: {} } });
+      expect(Object.keys(chart.scales).sort()).toEqual(['x', 'y']);
+      theme.setColorschemesOptions({ scales: { r: { type: 'radialLinear' } } });
+      expect(Object.keys(chart.scales)).toEqual(['r']);
+      expect(() => chart.draw()).not.toThrow();
+      theme.setColorschemesOptions(undefined);
+      checkArcs();
+    },
+  );
 
   it.each([{}, undefined])(
     'clears theme-only scales on reset to %p',

@@ -11,6 +11,7 @@ import {
 import { provideAnimations } from '@angular/platform-browser/animations';
 import { provideCharts, withDefaultRegisterables } from 'ng2-charts';
 import { ApplicationConfig, Provider } from '@angular/core';
+import type { Chart } from 'chart.js';
 
 import AnnotationPlugin from 'chartjs-plugin-annotation';
 import DataLabelsPlugin from 'chartjs-plugin-datalabels';
@@ -95,6 +96,14 @@ export const provideHighlightjs = (): Provider[] => [
   },
 ];
 
+// Style existing scales without creating x/y axes or recoloring arc borders.
+const labelColor = ({ chart }: { chart: Chart }) =>
+  typeof chart.options.color === 'string' ? chart.options.color : undefined;
+const gridColor = ({ chart }: { chart: Chart }) =>
+  chart.options.color === 'white'
+    ? 'rgba(255,255,255,0.35)'
+    : 'rgba(0,0,0,0.1)';
+
 export const appConfig: ApplicationConfig = {
   providers: [
     provideMarkdown({ loader: HttpClient }),
@@ -112,6 +121,16 @@ export const appConfig: ApplicationConfig = {
         defaults: {
           // For consistent rendering across CI and local envs
           font: { family: 'Arial' },
+          scale: {
+            ticks: { color: labelColor },
+            grid: { color: gridColor },
+          },
+          scales: {
+            radialLinear: {
+              angleLines: { color: gridColor },
+              pointLabels: { color: labelColor },
+            },
+          },
         },
       },
     ),

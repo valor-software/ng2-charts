@@ -49,8 +49,10 @@ $dark-theme: mat.m2-define-dark-theme(
 @include mat.all-component-themes($light-theme);
 @include page-header-color($light-theme);
 
-// Apply the light theme only when the user prefers light themes.
 .dark-theme {
+  background-color: #212121;
+  color: white;
+
   @include mat.all-component-colors($dark-theme);
   @include page-header-color($dark-theme);
   @import 'node_modules/highlight.js/scss/github-dark.scss';

@@ -8,6 +8,9 @@
     ng add ng2-charts&#64;12
     ```
 
+    If the CLI selects `0.0.0`, use the [matching library major](https://github.com/valor-software/ng2-charts#angular-version-compatibility-table)
+    explicitly. Older releases that require Angular CDK need a CDK major matching the application.
+
     ### Upgrading from v11
     Run `npm install ng2-charts&#64;12` and keep your existing chart providers.
     Version 12 drops the Angular CDK peer dependency. If your app imports Angular CDK or Forms,
@@ -78,8 +81,13 @@
     The `active` array has type `object[]`. Narrow a hit to the Chart.js `ActiveElement` type to read
     `index` and `datasetIndex`. A click on empty space can have no active elements.
     Custom `options.onClick` and `options.onHover` callbacks take precedence over their corresponding outputs.
+    For legend clicks, use `options.plugins.legend.onClick`. The [bar chart](bar) updates a template
+    signal so the new visibility appears immediately, even when Chart.js calls the handler outside Angular.
 
     ### Chart instance
+    To continue an animation from the current values, keep the dataset object, replace its
+    `data` array and call `update()`. Use `update('none')` to skip the animation.
+
     You can get access to the chart instance by using the `&#64;ViewChild` annotation and a suitable selector for
     the directive (see the Angular [docs](https://angular.io/api/core/ViewChild)). For example, to get the chart
     instance and call the `toBase64Image()` method, you can add the following to the parent component:
