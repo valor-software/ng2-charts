@@ -15,7 +15,6 @@ import { isPlatformBrowser } from '@angular/common';
 import {
   Chart,
   ChartConfiguration,
-  ChartData,
   ChartEvent,
   ChartType,
   DefaultDataPoint,
@@ -24,6 +23,7 @@ import {
   UpdateMode,
 } from 'chart.js';
 import { ThemeService } from './theme.service';
+import { bindChartData, isBoundChartData, readChartData } from './chart-data';
 import { Subscription } from 'rxjs';
 import { distinctUntilChanged } from 'rxjs/operators';
 import { isEqual, isPlainObject, merge, mergeWith } from 'es-toolkit';
@@ -49,80 +49,12 @@ function removeMatchingValues(current: unknown, previous: unknown): void {
   }
 }
 
-const dataContainers = new WeakSet<object>();
-
-// A plugin can retain chart.data. Rebind its fields without assigning into
-// the old input. Direct edits still reach the current mutable input.
-function bindChartData<T extends ChartType, D, L>(
-  input: ChartData<T, D, L>,
-  current?: ChartData<T, D, L>,
-): ChartData<T, D, L> {
-  // Preserve class instances, including private fields used by plugin methods.
-  // Chart.js assigns both fields on initialization, so read-only models still
-  // need the writable container below.
-  if (
-    !isPlainObject(input) &&
-    ['datasets', 'labels'].every((key) => {
-      const field =
-        Object.getOwnPropertyDescriptor(input, key) ??
-        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), key);
-      return field ? field.writable || field.set : Object.isExtensible(input);
-    })
-  ) {
-    return input;
-  }
-
-  // A host can bind chart.data back to itself or swap two live charts.
-  // Snapshot the values and leave the source container intact in both cases.
-  const fromChart = dataContainers.has(input);
-  if (fromChart) input = { ...input };
-  const live: ChartData<T, D, L> =
-    !fromChart &&
-    current &&
-    dataContainers.has(current) &&
-    Object.isExtensible(current)
-      ? current
-      : Object.create(Object.getPrototypeOf(input));
-  dataContainers.add(live);
-  // Include plugin metadata as well as ChartData fields implemented by getters.
-  const keys = new Set([
-    ...Reflect.ownKeys(live),
-    ...Reflect.ownKeys(input),
-    'datasets',
-    'labels',
-    'xLabels',
-    'yLabels',
-  ]);
-  for (const key of keys) {
-    let last: unknown = Reflect.get(input, key);
-    let value: unknown = key in input ? last : Reflect.get(live, key);
-    Object.defineProperty(live, key, {
-      configurable: true,
-      enumerable:
-        Object.getOwnPropertyDescriptor(input, key)?.enumerable ?? true,
-      get() {
-        const next: unknown = Reflect.get(input, key);
-        if (next !== last) {
-          last = next;
-          value = next;
-        }
-        return value;
-      },
-      set(next) {
-        // Frozen data and read-only accessors can still be rendered.
-        if (next !== Reflect.get(input, key)) Reflect.set(input, key, next);
-        value = next;
-      },
-    });
-  }
-  return live;
-}
-
 // Chart.js reads config.plugins on each update, including direct calls to
 // chart.update(). Keep a chart-local list so edits never mutate another chart.
 class ChartPlugins<T extends ChartType> {
   private readonly live: Plugin<T>[] = [];
   private previous: Plugin<T>[] = [];
+  private previousInput?: Plugin<T>[];
 
   constructor(public input: Plugin<T>[]) {}
 
@@ -130,6 +62,7 @@ class ChartPlugins<T extends ChartType> {
     const next = this.input ?? [];
     const { previous, live } = this;
     if (
+      this.input !== this.previousInput ||
       next.length !== previous.length ||
       next.some((p, i) => p !== previous[i])
     ) {
@@ -140,6 +73,7 @@ class ChartPlugins<T extends ChartType> {
       );
       live.splice(0, live.length, ...next, ...local);
       this.previous = [...next];
+      this.previousInput = this.input;
     }
     return live;
   }
@@ -243,7 +177,11 @@ export class BaseChartDirective<
       if (changes['data']) {
         const bound = bindChartData(data, this.chart.data);
         if (bound !== this.chart.data) this.chart.data = bound;
-      } else if (!legendChanged) {
+      } else if (
+        !legendChanged &&
+        (!this.data || !isBoundChartData(this.chart.data)) &&
+        data !== this.chart.data
+      ) {
         Object.assign(this.chart.config.data, data);
       } else if (!this.data) {
         // Preserve live edits to any split input untouched by a legend toggle.
@@ -353,6 +291,14 @@ export class BaseChartDirective<
           merge(current.scales, edits);
         }
         removeMatchingValues(current, previous);
+        // An edited custom scale can outlive its theme. Its name may not
+        // identify an axis, so preserve the axis needed to parse live edits.
+        for (const [id, scale] of Object.entries(current.scales ?? {})) {
+          const axis = this.chart.scales[id]?.axis;
+          if (axis && isPlainObject(scale) && !('axis' in scale)) {
+            Object.assign(scale, { axis });
+          }
+        }
         // The options already contain the resolved input and theme arrays.
         // Merging them by index again can leave stale labels or colors.
         mergeWith(current, next, (_, value) =>
@@ -410,9 +356,15 @@ export class BaseChartDirective<
         ? this.#chartPlugins
         : new ChartPlugins(this.plugins);
     this.#chartPlugins = plugins;
+    let data = bindChartData(this.getChartData());
     return {
       type: this.type,
-      data: this.data ? bindChartData(this.data) : this.getChartData(),
+      get data() {
+        return readChartData(data);
+      },
+      set data(value) {
+        data = value;
+      },
       options: this.getChartOptions(),
       get plugins() {
         return plugins.list;

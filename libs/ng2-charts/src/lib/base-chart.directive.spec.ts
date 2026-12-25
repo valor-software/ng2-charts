@@ -37,7 +37,7 @@ import {
 })
 class TestComponent {
   public type: ChartType = 'bar';
-  public data?: ChartData;
+  public data?: ChartData | ChartData<'bar', { x: string; y: number }[]>;
   public datasets?: ChartDataset[];
   public labels?: string[];
   public legend?: boolean;
@@ -271,6 +271,11 @@ describe('BaseChartDirective', () => {
     first.labels = ['obsolete'];
     chart.update();
     expect(chart.data.labels).toEqual(['B']);
+    element.data.labels = ['live'];
+    element.data.datasets = [{ data: [100] }];
+    directive.update();
+    expect(chart.data.labels).toEqual(['live']);
+    expect(chart.data.datasets[0].data).toEqual([100]);
     element.data = { labels: ['C'], datasets: [{ data: [3] }] };
     fixture.detectChanges();
     expect(chart.data.labels).toEqual(['C']);
@@ -344,6 +349,233 @@ describe('BaseChartDirective', () => {
     live.xLabels = ['X'];
     expect({ ...live }.xLabels).toEqual(['X']);
   });
+
+  it.each(['measurements', Symbol('cache')])(
+    'keeps a plugin-owned cache on chart.data when rebinding (%s)',
+    (key) => {
+      const cache: unknown[] = [];
+      element.plugins = [
+        {
+          id: 'cache',
+          beforeInit(chart) {
+            Object.defineProperty(chart.data, key, { value: cache });
+          },
+          afterUpdate(chart) {
+            Reflect.get(chart.data, key).push(chart.data.labels?.[0]);
+          },
+        },
+      ];
+      element.data = { labels: ['A'], datasets: [{ data: [1] }] };
+      fixture.detectChanges();
+      const live = renderedChart().data;
+      element.data = { labels: ['B'], datasets: [{ data: [2] }] };
+      fixture.detectChanges();
+      expect(renderedChart().data).toBe(live);
+      expect(Reflect.get(live, key)).toBe(cache);
+      expect(cache).toEqual(['A', 'B']);
+    },
+  );
+
+  it('does not evaluate unrelated input getters during render or rebinding', () => {
+    const load = jest.fn(() => {
+      throw new Error('uninitialized');
+    });
+    const makeData = () =>
+      Object.defineProperty(
+        { labels: ['A'], datasets: [{ data: [1] }] },
+        'metadata',
+        { get: load },
+      );
+    element.data = makeData();
+    fixture.detectChanges();
+    element.data = makeData();
+    fixture.detectChanges();
+    element.options = { animation: false };
+    fixture.detectChanges();
+    expect(load).not.toHaveBeenCalled();
+    expect(() => Reflect.get(renderedChart().data, 'metadata')).toThrow(
+      'uninitialized',
+    );
+  });
+
+  it('exposes metadata added after render to both update paths', () => {
+    const model: ChartData & { units?: string } = { datasets: [{ data: [2] }] };
+    const seen: unknown[] = [];
+    element.data = model;
+    element.plugins = [
+      {
+        id: 'units',
+        afterUpdate(chart) {
+          seen.push(Reflect.get(chart.data, 'units'));
+        },
+      },
+    ];
+    fixture.detectChanges();
+    model.units = 'kWh';
+    renderedChart().update('none');
+    model.units = 'kg';
+    directive.update('none');
+    delete model.units;
+    directive.update('none');
+    expect(seen).toEqual([undefined, 'kWh', 'kg', undefined]);
+  });
+
+  it('retains omitted metadata without reading or writing through to old inputs', () => {
+    const initial = { datasets: [{ data: [1] }], units: 'kWh' };
+    element.data = initial;
+    fixture.detectChanges();
+    const live = renderedChart().data;
+    initial.units = 'MWh';
+    element.data = { datasets: [{ data: [2] }] };
+    fixture.detectChanges();
+    initial.units = 'obsolete';
+    expect(Reflect.get(live, 'units')).toBe('MWh');
+    const next = { datasets: [{ data: [3] }], units: 'J' };
+    element.data = next;
+    fixture.detectChanges();
+    expect(Reflect.get(live, 'units')).toBe('J');
+    expect(initial.units).toBe('obsolete');
+  });
+
+  it('keeps a previous labels array isolated when Chart.js infers new categories', () => {
+    const source = { labels: ['old'], datasets: [{ data: [1] }] };
+    element.data = source;
+    fixture.detectChanges();
+    element.data = { datasets: [{ data: [{ x: 'new', y: 2 }] }] };
+    fixture.detectChanges();
+    expect(renderedChart().data.labels).toEqual(['old', 'new']);
+    expect(source.labels).toEqual(['old']);
+  });
+
+  it('retains plugin state and split labels while waiting for combined data', () => {
+    const cache: number[] = [];
+    element.labels = ['Jan'];
+    element.plugins = [
+      {
+        id: 'pending-data',
+        beforeInit(chart) {
+          Reflect.set(chart.data, 'cache', cache);
+        },
+        afterUpdate(chart) {
+          Reflect.get(chart.data, 'cache').push(chart.data.datasets.length);
+        },
+      },
+    ];
+    fixture.detectChanges();
+    const live = renderedChart().data;
+    element.data = { datasets: [{ data: [7] }] };
+    fixture.detectChanges();
+    expect(renderedChart().data).toBe(live);
+    expect(cache).toEqual([0, 1]);
+    expect(live.labels).toEqual(['Jan']);
+    expect(renderedChart().getDatasetMeta(0)._parsed[0]).toMatchObject({
+      x: 0,
+      y: 7,
+    });
+  });
+
+  it('lets replacement metadata supersede a writable plugin default', () => {
+    element.plugins = [
+      {
+        id: 'default',
+        beforeInit(chart) {
+          Reflect.set(chart.data, 'year', 2025);
+        },
+      },
+    ];
+    element.data = { labels: ['A'], datasets: [{ data: [1] }] };
+    fixture.detectChanges();
+    const live = renderedChart().data;
+    const next = { labels: ['B'], datasets: [{ data: [2] }], year: 2026 };
+    element.data = next;
+    fixture.detectChanges();
+    expect(Reflect.get(live, 'year')).toBe(2026);
+  });
+
+  it('falls back to normal labels when live xLabels are deleted', () => {
+    element.data = { labels: ['A'], xLabels: ['X'], datasets: [{ data: [1] }] };
+    fixture.detectChanges();
+    const chart = renderedChart();
+    expect(chart.scales['x'].getLabels()).toEqual(['X']);
+    delete chart.data.xLabels;
+    chart.update();
+    expect(chart.scales['x'].getLabels()).toEqual(['A']);
+    element.data.xLabels = ['again'];
+    chart.update();
+    expect(chart.scales['x'].getLabels()).toEqual(['again']);
+    delete chart.data.xLabels;
+    element.type = 'line';
+    fixture.detectChanges();
+    expect(renderedChart().scales['x'].getLabels()).toEqual(['A']);
+    element.data.xLabels = ['restored'];
+    directive.update('none');
+    expect(renderedChart().scales['x'].getLabels()).toEqual(['restored']);
+  });
+
+  it('keeps plugin state and omitted labels when switching to a class model', () => {
+    class Series {
+      datasets = [{ data: [7] }];
+    }
+    const cache: number[] = [];
+    element.plugins = [
+      {
+        id: 'totals',
+        beforeInit(chart) {
+          Object.defineProperty(chart.data, 'totals', { value: cache });
+        },
+        afterUpdate(chart) {
+          Reflect.get(chart.data, 'totals').push(chart.data.datasets.length);
+        },
+      },
+    ];
+    element.data = { labels: ['Jan'], datasets: [] };
+    fixture.detectChanges();
+    element.data = new Series();
+    fixture.detectChanges();
+    expect(renderedChart().data).toBe(element.data);
+    expect(renderedChart().data.labels).toEqual(['Jan']);
+    expect(cache).toEqual([0, 1]);
+  });
+
+  it.each(['class', 'plain'])(
+    'retains plugin properties when changing a class model to a %s input',
+    (kind) => {
+      class Series {
+        labels = ['A'];
+        datasets = [{ data: [1] }];
+        description = 'original';
+      }
+      const model = new Series();
+      const seen: number[] = [];
+      element.data = model;
+      element.plugins = [
+        {
+          id: 'series-cache',
+          beforeInit(chart) {
+            Reflect.set(chart.data, 'history', []);
+          },
+          afterUpdate(chart) {
+            seen.push(
+              Reflect.get(chart.data, 'history')?.push(chart.data.labels?.[0]),
+            );
+          },
+        },
+      ];
+      fixture.detectChanges();
+      const next =
+        kind === 'class'
+          ? new Series()
+          : { labels: [], datasets: [{ data: [2] }] };
+      next.labels = ['B'];
+      element.data = next;
+      fixture.detectChanges();
+      expect(seen).toEqual([1, 2]);
+      expect(Reflect.get(renderedChart().data, 'history')).toEqual(['A', 'B']);
+      expect(model.labels).toEqual(['A']);
+      if (kind === 'plain')
+        expect(renderedChart().data).not.toHaveProperty('description');
+    },
+  );
 
   it('updates separate labels and datasets when hiding the legend', () => {
     element.legend = true;
@@ -443,6 +675,21 @@ describe('BaseChartDirective', () => {
     element.plugins.pop();
     renderedChart().update('none');
     expect(afterUpdate).toHaveBeenCalledTimes(2);
+  });
+
+  it('restores an imperatively removed plugin only on a fresh binding', () => {
+    const plugin = { id: 'restore', afterUpdate: jest.fn() };
+    element.plugins = [plugin];
+    fixture.detectChanges();
+    const chart = renderedChart();
+    chart.config.plugins?.pop();
+    plugin.afterUpdate.mockClear();
+    chart.update();
+    expect(plugin.afterUpdate).not.toHaveBeenCalled();
+    element.plugins = [plugin];
+    fixture.detectChanges();
+    expect(chart.config.plugins).toEqual([plugin]);
+    expect(plugin.afterUpdate).toHaveBeenCalledTimes(1);
   });
 
   it('preserves plugins added directly to one chart across input replacements', () => {
@@ -591,6 +838,33 @@ describe('BaseChartDirective', () => {
     theme.setColorschemesOptions({});
     expect(renderedChart().options.plugins?.title?.text).toEqual(['A', 'B']);
   });
+
+  it.each(['y', undefined] as const)(
+    'keeps a custom axis identifiable after a live edit (axis %s)',
+    (axis) => {
+      const theme = TestBed.inject(ThemeService);
+      element.data = { labels: ['A'], datasets: [{ data: [1] }] };
+      fixture.detectChanges();
+      const chart = renderedChart();
+      theme.setColorschemesOptions({
+        scales: { profit: { axis, type: 'linear', position: 'right' } },
+      });
+      const profit = chart.options.scales?.['profit'];
+      if (!profit) throw new Error('Expected a profit axis');
+      profit.max = 100;
+      chart.update();
+      theme.setColorschemesOptions(undefined);
+      chart.update();
+      expect(chart.scales['profit'].axis).toBe('y');
+      expect(chart.scales['profit'].max).toBe(100);
+      theme.setColorschemesOptions({
+        scales: { x: { ticks: { color: 'violet' } } },
+      });
+      chart.update();
+      expect(chart.scales['profit'].axis).toBe('y');
+      expect(chart.scales['profit'].max).toBe(100);
+    },
+  );
 
   it('retains chart-specific scales and options when replacing a theme', () => {
     const theme = TestBed.inject(ThemeService);
