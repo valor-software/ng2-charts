@@ -3,11 +3,15 @@
   <h2>Installation</h2>
   <markdown ngPreserveWhitespaces>
     For Angular 22, run the bundled installer. In a workspace with several applications, add `--project my-app`.
-    If your app imports Angular CDK or Forms, declare those dependencies directly when upgrading from 11.0.0.
 
     ```bash
-    ng add ng2-charts&#64;11
+    ng add ng2-charts&#64;12
     ```
+
+    ### Upgrading from v11
+    Run `npm install ng2-charts&#64;12` and keep your existing chart providers.
+    Version 12 drops the Angular CDK peer dependency. If your app imports Angular CDK or Forms,
+    declare the packages you use directly in your application's dependencies.
 
   </markdown>
 
@@ -29,7 +33,7 @@
     the component. This replaces `NgChartsModule` from older versions.
 
     ### Global configuration
-    The installer registers the providers. For manual setup, run `npm install ng2-charts&#64;11 chart.js&#64;4` and register the providers once in your application.
+    The installer registers the providers. For manual setup, run `npm install ng2-charts&#64;12 chart.js&#64;4` and register the providers once in your application.
 
     ```typescript
     import &#123;
@@ -71,7 +75,7 @@
     ### Events
 
     `chartClick` and `chartHover` provide the Chart.js event and an array of active elements.
-    The v11 output type is `object[]`. Narrow a hit to the Chart.js `ActiveElement` type to read
+    The `active` array has type `object[]`. Narrow a hit to the Chart.js `ActiveElement` type to read
     `index` and `datasetIndex`. A click on empty space can have no active elements.
     Custom `options.onClick` and `options.onHover` callbacks take precedence over their corresponding outputs.
 

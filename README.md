@@ -1,40 +1,56 @@
-# ng2-charts [![npm version](https://badge.fury.io/js/ng2-charts.svg)](http://badge.fury.io/js/ng2-charts) [![npm downloads](https://img.shields.io/npm/dm/ng2-charts.svg)](https://npmjs.org/ng2-charts) ![Travis CI](https://travis-ci.org/valor-software/ng2-charts.svg?branch=development) [slack](https://ngx-home.slack.com)
+# ng2-charts [![npm version](https://badge.fury.io/js/ng2-charts.svg)](http://badge.fury.io/js/ng2-charts) [![npm downloads](https://img.shields.io/npm/dm/ng2-charts.svg)](https://npmjs.org/ng2-charts) [![Build and test](https://github.com/valor-software/ng2-charts/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/valor-software/ng2-charts/actions/workflows/ci.yml) [slack](https://ngx-home.slack.com)
 
 Beautiful charts for Angular based on Chart.js
 
-# Usage & Demo
+## Getting started
 
-Samples using `ng2-charts`
-
-https://valor-software.com/ng2-charts/
-
----
+[Explore the chart examples](https://valor-software.com/ng2-charts/) or [upgrade from v11](#upgrading-from-v11).
 
 ### Installation
 
 Choose the library major for your Angular version in the [compatibility table](#angular-version-compatibility-table).
-For Angular 22, install the library and configure an application with the Angular CLI.
+ng2-charts 12 requires Angular 22 or later and supports Chart.js `^3.4.0` or `^4.0.0`.
+For a new installation, run the Angular CLI command below.
 
 ```bash
-ng add ng2-charts@11
+ng add ng2-charts@12
 ```
 
 In a workspace with several applications, pass `--project my-app` to target one.
 The bundled installer adds Chart.js and registers the chart providers. Import
 `BaseChartDirective` wherever you use its selector.
 
-If the CLI selects version 0.0.0, specify the matching major explicitly or use the manual steps below.
+If the CLI selects version 0.0.0, specify the matching major explicitly or use [manual setup](#manual-setup).
 For older versions that require Angular CDK, install a CDK major matching Angular.
 For example, Angular 18 uses `ng2-charts@7` and `@angular/cdk@18`.
 
-When upgrading from 11.0.0, check your application's dependencies. The updated installer no longer needs
-Angular CDK. If your application imports `@angular/cdk` or `@angular/forms`, declare those packages
-directly with versions compatible with your Angular installation.
+### Upgrading from v11
 
-#### Manual setup
+Keep your existing Angular 22 and Chart.js versions and leave your chart providers in place.
 
 ```bash
-npm install ng2-charts@11 chart.js@4
+npm install ng2-charts@12
+```
+
+**Check your dependencies.** Version 12 removes the `@angular/cdk` peer dependency.
+If your app imports `@angular/cdk` or `@angular/forms`, declare each package you use directly
+in your application's `package.json` at a version compatible with your Angular installation.
+
+Review these changes if your application relies on chart state.
+
+- `isDatasetHidden(index)` now returns `true` for a hidden dataset and `false` for a visible one,
+  even before the first toggle. It returns `undefined` for a missing chart or dataset.
+  To distinguish an unset override from an explicit choice, read `chart.getDatasetMeta(index).hidden`.
+- When the legend, data and plugins change together, the directive applies them in one update.
+  Replacing the [plugin list](#plugins-and-updates) removes plugins that are no longer bound.
+- Clearing a [theme](#dynamic-theming) removes its overrides, including axes added by that theme.
+
+The [click and hover events](#events) keep their v11 types, including `object[]` for `active`.
+
+### Manual setup
+
+```bash
+npm install ng2-charts@12 chart.js@4
 ```
 
 Register the Chart.js components once in your application's providers.
@@ -88,248 +104,29 @@ export class AppModule {}
 
 ### Angular version compatibility table
 
-<table role="table">
- <tbody><tr>
-  <td></td>
-  <td colspan="11">ng2-chart version</td>
- </tr>
-
- <tr>
-  <td>Angular version</td>
-  <td>v1.x</td>
-  <td>v2.x</td>
-  <td>v3.x</td>
-  <td>v4.x</td>
-  <td>v5.x</td>
-  <td>v6.x</td>
-  <td>v7.x</td>
-  <td>v8.x</td>
-  <td>v9.x</td>
-  <td>v10.x</td>
-  <td>v11.x</td>
- </tr>
-
- <tr>
-  <td>2 - 9</td>
-  <td>✓</td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
- </tr>
-
- <tr>
-  <td>10</td>
-  <td></td>
-  <td>✓</td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
- </tr>
-
- <tr>
-  <td>11</td>
-  <td></td>
-  <td>✓</td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
- </tr>
-
- <tr>
-  <td>12</td>
-  <td></td>
-  <td>✓</td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
- </tr>
-
- <tr>
-  <td>13</td>
-  <td></td>
-  <td></td>
-  <td>✓</td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
- </tr>
-
- <tr>
-  <td>14</td>
-  <td></td>
-  <td></td>
-  <td>✓</td>
-  <td>✓</td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
- </tr>
-
- <tr>
-  <td>15</td>
-  <td></td>
-  <td></td>
-  <td>✓</td>
-  <td>✓</td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
- </tr>
-
- <tr>
-  <td>16</td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td>✓</td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
- </tr>
-
- <tr>
-  <td>17</td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td>✓</td>
-  <td>✓</td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
- </tr>
-
- <tr>
-  <td>18</td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td>✓</td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
- </tr>
-
- <tr>
-  <td>19</td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td>✓</td>
-  <td></td>
-  <td></td>
-  <td></td>
- </tr>
-
- <tr>
-  <td>20</td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td>✓</td>
-  <td></td>
-  <td></td>
- </tr>
-
- <tr>
-  <td>21</td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td>✓</td>
-  <td></td>
- </tr>
-
- <tr>
-  <td>22</td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td></td>
-  <td>✓</td>
- </tr>
-
-</tbody></table>
+| Angular | ng2-charts |
+| ------- | ---------- |
+| 22      | 12.x, 11.x |
+| 21      | 10.x       |
+| 20      | 9.x        |
+| 19      | 8.x        |
+| 18      | 7.x        |
+| 17      | 6.x, 5.x   |
+| 16      | 5.x        |
+| 14–15   | 4.x, 3.x   |
+| 13      | 3.x        |
+| 10–12   | 2.x        |
+| 2–9     | 1.x        |
 
 ## API
 
 ### Chart types
 
-There is one directive for all chart types: `baseChart`, and there are 8 types of charts: `line`, `bar`, `radar`, `pie`
-, `polarArea`, `doughnut`, `bubble` and `scatter`. You can use the directive on a `canvas` element as follows:
+Use the `baseChart` directive on a canvas for all eight built-in Chart.js types
+(`line`, `bar`, `radar`, `pie`, `polarArea`, `doughnut`, `bubble` and `scatter`).
 
 ```html
-<canvas baseChart [data]="barChartData" [options]="barChartOptions" [type]="'bar'"> </canvas>
+<canvas baseChart type="bar" [data]="barChartData" [options]="barChartOptions"></canvas>
 ```
 
 ### Properties
@@ -337,8 +134,7 @@ There is one directive for all chart types: `baseChart`, and there are 8 types o
 **Note**: For more information about possible options please refer to original [chart.js](http://www.chartjs.org/docs)
 documentation
 
-- `type`: (`ChartType`) - indicates the type of chart, it can be: `line`, `bar`, `radar`, `pie`, `polarArea`, `doughnut`
-  or any custom type added to Chart.js
+- `type` (`ChartType`) selects a built-in chart or a custom type registered with Chart.js. The default is `bar`.
 - `data`: (`ChartData<TType, TData, TLabel>`) - the whole data structure to be rendered in the chart. Support different
   flexible formats and parsing options,
   see [here](https://www.chartjs.org/docs/latest/general/data-structures.html#object). In alternative, and depending on
@@ -359,7 +155,7 @@ read `chart.getDatasetMeta(index).hidden` on the Chart.js instance. An unset ove
 ### Events
 
 `chartClick` and `chartHover` emit a Chart.js event and an array of active elements.
-The public v11 type of `active` remains `object[]`. Both click fields are optional.
+The `active` array has type `object[]`. Both click fields are optional.
 To read Chart.js hit indices, narrow the first element in your handler. A click outside the chart data
 may have no hits.
 
