@@ -12,6 +12,8 @@ on:
 
 jobs:
   build:
+    env:
+      NX_NO_CLOUD: 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

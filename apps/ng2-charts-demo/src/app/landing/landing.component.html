@@ -2,10 +2,11 @@
 <div class="container">
   <h2>Installation</h2>
   <markdown ngPreserveWhitespaces>
-    1. Install ***ng2-charts*** using the schematics:
+    For Angular 22, run the bundled installer. In a workspace with several applications, add `--project my-app`.
+    If your app imports Angular CDK or Forms, declare those dependencies directly when upgrading from 11.0.0.
 
     ```bash
-    ng add ng2-charts
+    ng add ng2-charts&#64;11
     ```
 
   </markdown>
@@ -13,7 +14,7 @@
   <h2>API</h2>
   <markdown ngPreserveWhitespaces>
     ### Usage
-    In order to use ***ng2-charts*** you need to import the directive in your standalone component:
+    Import the directive in the standalone component that uses it.
 
     ```typescript
     import &#123; BaseChartDirective &#125; from 'ng2-charts';
@@ -24,8 +25,11 @@
     &#125;)
     export class MyComponent &#123; &#125;
     ```
+    For an NgModule application, include `BaseChartDirective` in the imports of the module declaring
+    the component. This replaces `NgChartsModule` from older versions.
+
     ### Global configuration
-    You also need to provide a global configuration in your `app.config.ts` (or wherever that makes sense if you are lazy-loading things):
+    The installer registers the providers. For manual setup, run `npm install ng2-charts&#64;11 chart.js&#64;4` and register the providers once in your application.
 
     ```typescript
     import &#123;
@@ -39,18 +43,13 @@
     ],
     &#125;).catch((err) => console.error(err));
     ```
-    Alternatively, include a minimal configuration to reduce the bundle size, eg:
-
-    ```typescript
-    provideCharts(&#123; registerables: [BarController, Legend, Colors] &#125;)
-    ```
+    Generate components with `ng generate component sales-chart` and use one of the examples below.
 
     ### Chart types
-    There are one directive for all chart types: `baseChart`, and there are 8 types of charts in the default
-    chart.js package: [`line`](/ng2-charts/line), [`bar`](/ng2-charts/bar),
-    [`radar`](/ng2-charts/radar), [`pie`](/ng2-charts/pie),
-    [`polarArea`](/ng2-charts/polar-area), [`doughnut`](/ng2-charts/doughnut),
-    [`bubble`](/ng2-charts/bubble) and [`scatter`](/ng2-charts/scatter).
+    Use `baseChart` for all eight built-in Chart.js types. Explore
+    [`line`](line), [`bar`](bar), [`radar`](radar), [`pie`](pie),
+    [`polarArea`](polar-area), [`doughnut`](doughnut),
+    [`bubble`](bubble) and [`scatter`](scatter).
 
     ### Properties
 
@@ -65,14 +64,16 @@
     - `type` (`ChartType`) - indicates the type of charts. Defaults to `bar`.
     - `options` (`ChartOptions`) - chart options (as from [Chart.js
     documentation](http://www.chartjs.org/docs/))
-    - `legend`: (`boolean = false`) - if true show legend below the chart, otherwise not be shown
+    - `legend` overrides `options.plugins.legend.display`. Omit it to keep the configured Chart.js behavior.
+    - `plugins` supplies an array of plugin implementations. Configure them under `options.plugins`.
+    Replace the bound options object when toggling settings such as tooltips or decimation.
 
     ### Events
 
-    - `chartClick`: fires when click on a chart has occurred, returns information regarding active points and
-    labels
-    - `chartHover`: fires when mousemove (hover) on a chart has occurred, returns information regarding active
-    points and labels
+    `chartClick` and `chartHover` provide the Chart.js event and an array of active elements.
+    The v11 output type is `object[]`. Narrow a hit to the Chart.js `ActiveElement` type to read
+    `index` and `datasetIndex`. A click on empty space can have no active elements.
+    Custom `options.onClick` and `options.onHover` callbacks take precedence over their corresponding outputs.
 
     ### Chart instance
     You can get access to the chart instance by using the `&#64;ViewChild` annotation and a suitable selector for
@@ -89,59 +90,19 @@
 
     ### Colors
 
-    There are a set several default colors. If there is more data than colors, more colors are generated
-    randomly. Colors can be replaced using the dataset options or overriding the global defaults.
+    Use dataset options such as `backgroundColor` and `borderColor` to override the Chart.js palette.
 
     ### Dynamic Theming
 
-    The `ThemeService` allows clients to set a structure
-    specifying colors override settings. This service may be called when the dynamic theme changes, with colors
-    which fit the theme. The structure is interpreted as an override, so in order to reset any existing option
-    or customization you will have to define `undefined` properties explicitly. For example:
+    Inject `ThemeService` to apply shared chart options. Individual chart options take precedence.
+    Configure axis colors on Cartesian charts locally to avoid adding x and y axes to pie and doughnut charts.
 
     ```typescript
-    type Theme = 'light-theme' | 'dark-theme';
-
-    private _selectedTheme: Theme = 'light-theme';
-    public get selectedTheme() {{ '{' }}
-    return this._selectedTheme;
-    &#125;
-    public set selectedTheme(value) {{ '{' }}
-    this._selectedTheme = value;
-    let overrides: ChartOptions;
-    if (this.selectedTheme === 'dark-theme') {{ '{' }}
-    overrides = {{ '{' }}
-    scales: {{ '{' }}
-    x: [{{ '{' }}
-    ticks: {{ '{' }} fontColor: 'white' &#125;,
-    gridLines: {{ '{' }} color: 'rgba(255,255,255,0.1)' &#125;
-    &#125;],
-    y: [{{ '{' }}
-    ticks: {{ '{' }} fontColor: 'white' &#125;,
-    gridLines: {{ '{' }} color: 'rgba(255,255,255,0.1)' &#125;
-    &#125;]
-    &#125;
-    &#125;;
-    &#125; else {{ '{' }}
-    overrides = {{ '{' }}
-    scales: undefined
-    &#125;;
-    &#125;
-
-    this.themeService.setColorschemesOptions(overrides);
-    &#125;
-
-    constructor(private themeService: ThemeService) {{ '{' }} &#125;
-
-    setCurrentTheme(theme: Theme) {{ '{' }}
-    this.selectedTheme = theme;
-    &#125;
+    this.themeService.setColorschemesOptions(&#123;
+      plugins: &#123; legend: &#123; labels: &#123; color: 'white' &#125; &#125; &#125;,
+    &#125;);
     ```
 
-    The `overrides` object has the same type as the chart options object `ChartOptions`, and wherever a simple
-    field is encountered it replaces the matching field in the `options` object. When an array is encountered
-    (as in the `xAxes` and `yAxes` fields above), the single object inside the array is used as a template to
-    override all array elements in the matching field in the `options` object. So in the case above, every axis
-    will have its ticks and gridline colors changed.
+    Clear theme overrides with `this.themeService.setColorschemesOptions(undefined)`.
   </markdown>
 </div>
