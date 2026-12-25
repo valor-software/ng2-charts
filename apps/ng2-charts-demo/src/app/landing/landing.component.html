@@ -3,6 +3,7 @@
   <h2>Installation</h2>
   <markdown ngPreserveWhitespaces>
     For Angular 22, run the bundled installer. In a workspace with several applications, add `--project my-app`.
+    If your app imports Angular CDK or Forms, declare those dependencies directly when upgrading from 11.0.0.
 
     ```bash
     ng add ng2-charts&#64;11
@@ -70,7 +71,8 @@
     ### Events
 
     `chartClick` and `chartHover` provide the Chart.js event and an array of active elements.
-    Each element includes `index` and `datasetIndex`. A click on empty space can have no active elements.
+    The v11 output type is `object[]`. Narrow a hit to the Chart.js `ActiveElement` type to read
+    `index` and `datasetIndex`. A click on empty space can have no active elements.
     Custom `options.onClick` and `options.onHover` callbacks take precedence over their corresponding outputs.
 
     ### Chart instance

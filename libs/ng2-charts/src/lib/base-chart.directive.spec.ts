@@ -3,12 +3,17 @@ import { ThemeService } from './theme.service';
 import { provideCharts, withDefaultRegisterables } from './ng-charts.provider';
 import { By } from '@angular/platform-browser';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  EventEmitter,
+} from '@angular/core';
 import {
   ArcElement,
   Chart,
   ChartData,
   ChartDataset,
+  ChartEvent,
   ChartOptions,
   ChartType,
   Plugin,
@@ -143,6 +148,147 @@ describe('BaseChartDirective', () => {
     expect(afterUpdate).toHaveBeenCalledTimes(1);
   });
 
+  it.each([true, false])(
+    'isolates shared data on replacement (toggle legend: %s)',
+    (toggle) => {
+      const shared = { labels: ['A'], datasets: [{ data: [10] }] };
+      const sibling = TestBed.createComponent(TestComponent);
+      sibling.componentInstance.data = shared;
+      sibling.detectChanges();
+      const other = sibling.debugElement
+        .query(By.directive(BaseChartDirective))
+        .injector.get(BaseChartDirective);
+      element.legend = true;
+      element.data = shared;
+      fixture.detectChanges();
+      const chart = renderedChart();
+      const retained = chart.data;
+
+      element.data = { labels: ['B'], datasets: [{ data: [40] }] };
+      if (toggle) element.legend = false;
+      fixture.detectChanges();
+
+      expect(directive.chart).toBe(chart);
+      expect(chart.data).toBe(retained);
+      expect(chart.data.datasets[0].data).toEqual([40]);
+      expect(shared.labels).toEqual(['A']);
+      expect(other.chart?.data.datasets[0].data).toEqual([10]);
+    },
+  );
+
+  it('can switch from frozen combined data to split inputs', () => {
+    const original = { labels: ['A'], datasets: [{ data: [1] }] };
+    element.data = original;
+    element.legend = true;
+    fixture.detectChanges();
+    Object.freeze(original);
+    element.data = undefined;
+    element.labels = ['B'];
+    element.datasets = [{ data: [2] }];
+    element.legend = false;
+    fixture.detectChanges();
+    expect(renderedChart().data.labels).toEqual(['B']);
+    expect(original.labels).toEqual(['A']);
+  });
+
+  it('follows array replacements on the current data input and preserves other live edits', () => {
+    const input = { labels: ['A'], datasets: [{ data: [1] }] };
+    element.data = input;
+    fixture.detectChanges();
+    const chart = renderedChart();
+    input.labels = ['B', 'C'];
+    input.datasets = [{ data: [2, 3] }];
+    directive.update('none');
+    expect(chart.data.labels).toEqual(['B', 'C']);
+    expect(chart.getDatasetMeta(0).data).toHaveLength(2);
+
+    chart.data.labels = ['local'];
+    input.datasets = [{ data: [4] }];
+    chart.update();
+    expect(chart.data.labels).toEqual(['local']);
+    expect(chart.data.datasets).toBe(input.datasets);
+    element.options = { animation: false };
+    fixture.detectChanges();
+    expect(chart.data.labels).toEqual(['local']);
+
+    element.data = { labels: ['next'], datasets: [{ data: [5] }] };
+    fixture.detectChanges();
+    input.labels = ['obsolete'];
+    element.data.datasets = [{ data: [6] }];
+    chart.update();
+    expect(chart.data.labels).toEqual(['next']);
+    expect(chart.data.datasets[0].data).toEqual([6]);
+  });
+
+  it('reads chart data exposed through class accessors', () => {
+    class Series {
+      private readonly points = [{ data: [12] }];
+      private readonly categories = ['Revenue'];
+      get labels() {
+        return this.categories;
+      }
+      get datasets() {
+        return this.points;
+      }
+      get total() {
+        return this.datasets[0].data[0];
+      }
+    }
+    element.data = new Series();
+    fixture.detectChanges();
+    expect(renderedChart().data).toBeInstanceOf(Series);
+    expect(renderedChart().data).toHaveProperty('total', 12);
+    expect(renderedChart().data.labels).toEqual(['Revenue']);
+    expect(renderedChart().data.datasets[0].data).toEqual([12]);
+  });
+
+  it('keeps manual updates to mutable chart data and plugins through a type change', () => {
+    element.data = { labels: ['A'], datasets: [{ data: [1] }] };
+    fixture.detectChanges();
+    const chart = renderedChart();
+    const plugin = { id: 'manual', afterUpdate: jest.fn() };
+    chart.config.plugins?.push(plugin);
+    chart.data.labels = ['B'];
+    chart.data.datasets = [{ data: [2] }];
+    chart.update();
+    expect(element.data.labels).toEqual(['B']);
+    plugin.afterUpdate.mockClear();
+    element.type = 'line';
+    fixture.detectChanges();
+    expect(renderedChart().data.labels).toEqual(['B']);
+    expect(renderedChart().data.datasets[0].data).toEqual([2]);
+    expect(plugin.afterUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it('can bind live chart data back to the input without circular getters', () => {
+    const first = { labels: ['A'], datasets: [{ data: [1] }] };
+    element.data = first;
+    fixture.detectChanges();
+    const chart = renderedChart();
+    chart.data.labels = ['B'];
+    element.data = chart.data;
+    fixture.detectChanges();
+    first.labels = ['obsolete'];
+    chart.update();
+    expect(chart.data.labels).toEqual(['B']);
+    element.data = { labels: ['C'], datasets: [{ data: [3] }] };
+    fixture.detectChanges();
+    expect(chart.data.labels).toEqual(['C']);
+  });
+
+  it('reapplies bound data after the live chart data object is replaced', () => {
+    element.data = { labels: ['A'], datasets: [{ data: [1] }] };
+    fixture.detectChanges();
+    const chart = renderedChart();
+    chart.data = { labels: ['B'], datasets: [{ data: [2] }] };
+    chart.update();
+    element.data.labels = ['C'];
+    element.options = { animation: false };
+    fixture.detectChanges();
+    expect(chart.data.labels).toEqual(['C']);
+    expect(chart.data.datasets[0].data).toEqual([1]);
+  });
+
   it('updates separate labels and datasets when hiding the legend', () => {
     element.legend = true;
     fixture.detectChanges();
@@ -234,8 +380,34 @@ describe('BaseChartDirective', () => {
     fixture.detectChanges();
     const afterUpdate = jest.fn();
     element.plugins.push({ id: 'added', afterUpdate });
-    directive.update('none');
+    renderedChart().update('none');
     expect(afterUpdate).toHaveBeenCalledTimes(1);
+    directive.update('none');
+    expect(afterUpdate).toHaveBeenCalledTimes(2);
+    element.plugins.pop();
+    renderedChart().update('none');
+    expect(afterUpdate).toHaveBeenCalledTimes(2);
+  });
+
+  it('preserves plugins added directly to one chart across input replacements', () => {
+    const original = [{ id: 'bound' }];
+    element.plugins = original;
+    fixture.detectChanges();
+    const chart = renderedChart();
+    const extra = { id: 'extra', afterUpdate: jest.fn() };
+    chart.config.plugins?.push(extra);
+    directive.update();
+    extra.afterUpdate.mockClear();
+
+    element.plugins = [{ id: 'new' }];
+    fixture.detectChanges();
+    expect(chart.config.plugins?.map((p) => p.id)).toEqual(['new', 'extra']);
+    expect(extra.afterUpdate).toHaveBeenCalledTimes(1);
+    expect(original).toEqual([{ id: 'bound' }]);
+    element.plugins = [{ id: 'extra' }];
+    fixture.detectChanges();
+    expect(chart.config.plugins).toEqual(element.plugins);
+    expect(extra.afterUpdate).toHaveBeenCalledTimes(1);
   });
 
   it.each([{}, undefined])(
@@ -269,9 +441,99 @@ describe('BaseChartDirective', () => {
     theme.setColorschemesOptions(overrides);
     expect(directive.chart?.options.color).toBe('red');
 
+    overrides.color = 'green';
+    element.legend = true;
+    fixture.detectChanges();
+    expect(directive.chart?.options.color).toBe('green');
     delete overrides.color;
     theme.setColorschemesOptions({});
-    expect(directive.chart?.options.color).not.toBe('red');
+    expect(directive.chart?.options.color).not.toBe('green');
+  });
+
+  it.each([true, false])(
+    'rebuilds implicit axes and tick formatters (delayed data: %s)',
+    (delayed) => {
+      const theme = TestBed.inject(ThemeService);
+      if (delayed) fixture.detectChanges();
+      element.data = {
+        labels: ['A', 'B', 'C'],
+        datasets: [{ data: [1, 5, 35] }],
+      };
+      fixture.detectChanges();
+      const chart = renderedChart();
+      theme.setColorschemesOptions({
+        indexAxis: 'y',
+        scales: {
+          x: { ticks: { color: 'red' } },
+          y: { ticks: { color: 'red', autoSkip: false } },
+        },
+      });
+      expect(chart.scales['x'].type).toBe('linear');
+      expect(chart.scales['y'].type).toBe('category');
+      expect(chart.scales['y'].ticks.map((t) => t.label)).toEqual([
+        'A',
+        'B',
+        'C',
+      ]);
+      expect(chart.getDatasetMeta(0)._parsed[1]).toMatchObject({ x: 5, y: 1 });
+      theme.setColorschemesOptions({});
+      expect(chart.scales['y'].type).toBe('linear');
+      expect(chart.getDatasetMeta(0)._parsed[1]).toMatchObject({ x: 1, y: 5 });
+    },
+  );
+
+  it('keeps manual axis limits and tick callbacks through theme replacement and reset', () => {
+    const theme = TestBed.inject(ThemeService);
+    element.data = { labels: ['A'], datasets: [{ data: [1] }] };
+    fixture.detectChanges();
+    const chart = renderedChart();
+    const axis = chart.options.scales?.['y'];
+    if (!axis?.ticks) throw new Error('Expected ticks');
+    const format = (value: number | string) => 'EUR ' + value;
+    axis.max = 90;
+    axis.ticks.callback = format;
+    chart.update();
+    for (const color of ['red', 'blue']) {
+      theme.setColorschemesOptions({ scales: { y: { ticks: { color } } } });
+      expect(chart.scales['y'].max).toBe(90);
+    }
+    theme.setColorschemesOptions(undefined);
+    expect(chart.scales['y'].max).toBe(90);
+    expect(chart.options.scales?.['y']?.ticks?.callback).toBe(format);
+  });
+
+  it('clears only the applied theme values and preserves live edits', () => {
+    const theme = TestBed.inject(ThemeService);
+    element.type = 'pie';
+    element.data = { labels: ['A'], datasets: [{ data: [1] }] };
+    fixture.detectChanges();
+    const chart = renderedChart();
+    theme.setColorschemesOptions({
+      color: 'red',
+      elements: { arc: { borderColor: 'orange' } },
+    });
+    chart.options.color = 'purple';
+    const arc = chart.options.elements?.arc;
+    if (!arc) throw new Error('Expected arc options');
+    arc.borderWidth = 7;
+    directive.update('none');
+    theme.setColorschemesOptions({});
+    expect(chart.options.elements?.arc?.borderWidth).toBe(7);
+    expect(chart.options.elements?.arc?.borderColor).not.toBe('orange');
+    expect(chart.options.color).toBe('purple');
+  });
+
+  it('drops extra themed title lines when restoring a shorter input array', () => {
+    const theme = TestBed.inject(ThemeService);
+    element.options = {
+      plugins: { title: { display: true, text: ['A', 'B'] } },
+    };
+    fixture.detectChanges();
+    theme.setColorschemesOptions({
+      plugins: { title: { text: ['X', 'Y', 'Z'] } },
+    });
+    theme.setColorschemesOptions({});
+    expect(renderedChart().options.plugins?.title?.text).toEqual(['A', 'B']);
   });
 
   it('retains chart-specific scales and options when replacing a theme', () => {
@@ -348,7 +610,27 @@ describe('BaseChartDirective', () => {
     });
   });
 
-  it('emits typed active elements for native pointer events', async () => {
+  it('allows applications to define their own chart configuration and theme fields', () => {
+    class SalesChart extends BaseChartDirective<'bar'> {
+      chartConfig = {};
+      protected themeKeys: string[] = [];
+    }
+    expect(SalesChart.prototype).toBeInstanceOf(BaseChartDirective);
+  });
+
+  it('keeps the v11 emitter types and accepts existing test doubles', () => {
+    const click: EventEmitter<{ event?: ChartEvent; active?: object[] }> =
+      directive.chartClick;
+    const hover: EventEmitter<{ event: ChartEvent; active: object[] }> =
+      directive.chartHover;
+    const listener = jest.fn();
+    click.subscribe(listener);
+    click.emit({ active: [{}] });
+    expect(listener).toHaveBeenCalledWith({ active: [{}] });
+    expect(hover).toBe(directive.chartHover);
+  });
+
+  it('emits Chart.js active elements for native pointer events', async () => {
     element.type = 'doughnut';
     element.options = { responsive: false, animation: false };
     element.data = { labels: ['A', 'B'], datasets: [{ data: [1, 1] }] };
@@ -359,12 +641,8 @@ describe('BaseChartDirective', () => {
     ).getCenterPoint(true);
     const hover = jest.fn();
     const click = jest.fn();
-    directive.chartHover.subscribe(({ event, active }) =>
-      hover(event.type, active[0]?.datasetIndex, active[0]?.index),
-    );
-    directive.chartClick.subscribe(({ event, active }) =>
-      click(event?.type, active?.[0]?.datasetIndex, active?.[0]?.index),
-    );
+    directive.chartHover.subscribe(hover);
+    directive.chartClick.subscribe(click);
 
     for (const type of ['mousemove', 'click']) {
       chart.canvas.dispatchEvent(
@@ -376,8 +654,15 @@ describe('BaseChartDirective', () => {
       await new Promise(requestAnimationFrame);
     }
 
-    expect(hover).toHaveBeenCalledWith('mousemove', 0, 1);
-    expect(click).toHaveBeenCalledWith('click', 0, 1);
+    const active = [expect.objectContaining({ datasetIndex: 0, index: 1 })];
+    expect(hover).toHaveBeenCalledWith({
+      event: expect.objectContaining({ type: 'mousemove' }),
+      active,
+    });
+    expect(click).toHaveBeenCalledWith({
+      event: expect.objectContaining({ type: 'click' }),
+      active,
+    });
     expect(element.click).toHaveBeenCalledTimes(1);
     expect(element.hover).toHaveBeenCalled();
   });

@@ -13,9 +13,9 @@ import {
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import {
-  ActiveElement,
   Chart,
   ChartConfiguration,
+  ChartData,
   ChartEvent,
   ChartType,
   DefaultDataPoint,
@@ -26,11 +26,96 @@ import {
 import { ThemeService } from './theme.service';
 import { Subscription } from 'rxjs';
 import { distinctUntilChanged } from 'rxjs/operators';
-import { merge } from 'es-toolkit';
+import { isEqual, isPlainObject, merge, mergeWith } from 'es-toolkit';
 import {
   NG_CHARTS_CONFIGURATION,
   NgChartsConfiguration,
 } from './ng-charts.provider';
+
+// Chart.js options are mutable. Keep sibling options and values edited after
+// the theme was applied, even when they share a parent with a themed value.
+function removeMatchingValues(current: unknown, previous: unknown): void {
+  if (!isPlainObject(current) || !isPlainObject(previous)) return;
+  for (const key of Object.keys(previous)) {
+    if (!Object.hasOwn(current, key)) continue;
+    const value: unknown = current[key];
+    const themed: unknown = previous[key];
+    if (isPlainObject(value) && isPlainObject(themed)) {
+      removeMatchingValues(value, themed);
+      if (!Object.keys(value).length) Reflect.deleteProperty(current, key);
+    } else if (isEqual(value, themed)) {
+      Reflect.deleteProperty(current, key);
+    }
+  }
+}
+
+// A plugin can retain chart.data. Rebind its fields without assigning into
+// the old input. Direct edits still reach the current mutable input.
+function bindChartData<T extends ChartType, D, L>(
+  input: ChartData<T, D, L>,
+  live: ChartData<T, D, L> = Object.create(Object.getPrototypeOf(input)),
+): ChartData<T, D, L> {
+  // The host can bind chart.data itself. Snapshot it before replacing getters.
+  if (input === live) input = { ...live };
+  // Include plugin metadata as well as ChartData fields implemented by getters.
+  const keys = new Set([
+    ...Object.keys(live),
+    ...Object.keys(input),
+    'datasets',
+    'labels',
+    'xLabels',
+    'yLabels',
+  ]);
+  for (const key of keys) {
+    let last: unknown = Reflect.get(input, key);
+    let value: unknown = key in input ? last : Reflect.get(live, key);
+    Object.defineProperty(live, key, {
+      configurable: true,
+      enumerable: key in input || key in live || key === 'labels',
+      get() {
+        const next: unknown = Reflect.get(input, key);
+        if (next !== last) {
+          last = next;
+          value = next;
+        }
+        return value;
+      },
+      set(next) {
+        // Frozen data and read-only accessors can still be rendered.
+        if (next !== Reflect.get(input, key)) Reflect.set(input, key, next);
+        value = next;
+      },
+    });
+  }
+  return live;
+}
+
+// Chart.js reads config.plugins on each update, including direct calls to
+// chart.update(). Keep a chart-local list so edits never mutate another chart.
+class ChartPlugins<T extends ChartType> {
+  private readonly live: Plugin<T>[] = [];
+  private previous: Plugin<T>[] = [];
+
+  constructor(public input: Plugin<T>[]) {}
+
+  get list(): Plugin<T>[] {
+    const next = this.input ?? [];
+    const { previous, live } = this;
+    if (
+      next.length !== previous.length ||
+      next.some((p, i) => p !== previous[i])
+    ) {
+      const local = live.filter(
+        (p) =>
+          !previous.includes(p) &&
+          !next.some((candidate) => candidate.id === p.id),
+      );
+      live.splice(0, live.length, ...next, ...local);
+      this.previous = [...next];
+    }
+    return live;
+  }
+}
 
 @Directive({
   // eslint-disable-next-line @angular-eslint/directive-selector
@@ -65,20 +150,21 @@ export class BaseChartDirective<
 
   @Output() public chartClick: EventEmitter<{
     event?: ChartEvent;
-    active?: ActiveElement[];
+    active?: object[];
   }> = new EventEmitter();
   @Output() public chartHover: EventEmitter<{
     event: ChartEvent;
-    active: ActiveElement[];
+    active: object[];
   }> = new EventEmitter();
 
   public ctx: CanvasRenderingContext2D | null = null;
   public chart?: Chart<TType, TData, TLabel>;
-  private chartConfig?: ChartConfiguration<TType, TData, TLabel>;
+  #chartPlugins?: ChartPlugins<TType>;
 
   private subs: Subscription[] = [];
   private themeOverrides: ChartConfiguration['options'] = {};
-  private themeKeys: string[] = [];
+  #appliedTheme: ChartConfiguration['options'];
+  #scaleDefaults: Record<string, unknown> = {};
   private element = inject(ElementRef);
   private zone = inject(NgZone);
   private themeService = inject(ThemeService);
@@ -126,7 +212,9 @@ export class BaseChartDirective<
       const options = this.getChartOptions();
       const legendChanged = !!changes['legend'];
 
-      if (!legendChanged || changes['data']) {
+      if (changes['data']) {
+        bindChartData(data, this.chart.data);
+      } else if (!legendChanged) {
         Object.assign(this.chart.config.data, data);
       } else if (!this.data) {
         // Preserve live edits to any split input untouched by a legend toggle.
@@ -137,11 +225,7 @@ export class BaseChartDirective<
           this.chart.data.datasets = data.datasets;
         }
       }
-      if (changes['plugins'] && this.chartConfig) {
-        // Chart.js exposes a read-only plugin list. Replace it on the original
-        // configuration so neither the previous input nor its owner is mutated.
-        this.chartConfig.plugins = this.plugins;
-      }
+      if (this.#chartPlugins) this.#chartPlugins.input = this.plugins;
       if (legendChanged && options) {
         this.chart.options = options;
       } else if (options && this.chart.config.options) {
@@ -149,6 +233,10 @@ export class BaseChartDirective<
       }
 
       this.update();
+      if (legendChanged || options?.scales) {
+        this.#scaleDefaults = {};
+      }
+      this.#rememberScales();
     }
   }
 
@@ -156,7 +244,8 @@ export class BaseChartDirective<
     if (this.chart) {
       this.chart.destroy();
       this.chart = void 0;
-      this.chartConfig = undefined;
+      this.#chartPlugins = undefined;
+      this.#scaleDefaults = {};
     }
     this.subs.forEach((s) => s.unsubscribe());
   }
@@ -172,8 +261,9 @@ export class BaseChartDirective<
 
     const ctx = this.ctx;
     return this.zone.runOutsideAngular(() => {
-      this.chartConfig = this.getChartConfiguration();
-      this.chart = new Chart(ctx, this.chartConfig);
+      this.chart = new Chart(ctx, this.getChartConfiguration());
+      this.#scaleDefaults = {};
+      this.#rememberScales();
       return this.chart;
     });
   }
@@ -202,25 +292,51 @@ export class BaseChartDirective<
     return this.chart?.toBase64Image();
   }
 
+  #rememberScales(): void {
+    // A chart displayed before its data arrives may acquire axes later.
+    for (const [id, scale] of Object.entries(
+      this.chart?.config.options?.scales ?? {},
+    )) {
+      if (!Object.hasOwn(this.#scaleDefaults, id)) {
+        this.#scaleDefaults[id] = merge({}, scale ?? {});
+      }
+    }
+  }
+
   private themeChanged(options: ChartConfiguration['options']): void {
-    const previousKeys = this.themeKeys;
-    this.themeKeys = Object.keys(options ?? {});
+    const previous = this.#appliedTheme;
     this.themeOverrides = options;
     if (this.chart) {
       const current = this.chart.config.options;
       const next = this.getChartOptions();
+      let edits: object | undefined;
       if (current && next) {
-        // Remove only keys contributed by the old theme. Chart.js rebuilds
-        // default scales on update and unrelated live options stay intact.
-        for (const key of previousKeys) {
-          if (!Object.prototype.hasOwnProperty.call(next, key)) {
-            Reflect.deleteProperty(current, key);
-          }
+        // Chart.js expands scales with type-specific defaults. Carry forward
+        // only manual edits so it can infer new axes and tick formatters.
+        if (
+          previous?.scales ||
+          next.scales ||
+          previous?.indexAxis !== options?.indexAxis
+        ) {
+          edits = merge({}, current.scales ?? {});
+          removeMatchingValues(edits, this.#scaleDefaults);
+          current.scales = {};
+          merge(current.scales, edits);
         }
-        Object.assign(current, next);
+        removeMatchingValues(current, previous);
+        // The options already contain the resolved input and theme arrays.
+        // Merging them by index again can leave stale labels or colors.
+        mergeWith(current, next, (_, value) =>
+          Array.isArray(value) ? value : undefined,
+        );
       }
 
       this.update();
+      if (edits) {
+        this.#scaleDefaults = {};
+        this.#rememberScales();
+        removeMatchingValues(this.#scaleDefaults, edits);
+      }
     }
   }
 
@@ -229,16 +345,17 @@ export class BaseChartDirective<
     TData,
     TLabel
   >['options'] {
+    this.#appliedTheme = merge({}, this.themeOverrides ?? {});
     return [
       {
-        onHover: (event: ChartEvent, active: ActiveElement[]) => {
+        onHover: (event: ChartEvent, active: object[]) => {
           if (!this.chartHover.observed && !this.chartHover.observers?.length) {
             return;
           }
 
           this.zone.run(() => this.chartHover.emit({ event, active }));
         },
-        onClick: (event?: ChartEvent, active?: ActiveElement[]) => {
+        onClick: (event?: ChartEvent, active?: object[]) => {
           if (!this.chartClick.observed && !this.chartClick.observers?.length) {
             return;
           }
@@ -259,11 +376,18 @@ export class BaseChartDirective<
   }
 
   private getChartConfiguration(): ChartConfiguration<TType, TData, TLabel> {
+    const plugins =
+      this.#chartPlugins && this.#chartPlugins.input === this.plugins
+        ? this.#chartPlugins
+        : new ChartPlugins(this.plugins);
+    this.#chartPlugins = plugins;
     return {
       type: this.type,
-      data: this.getChartData(),
+      data: this.data ? bindChartData(this.data) : this.getChartData(),
       options: this.getChartOptions(),
-      plugins: this.plugins,
+      get plugins() {
+        return plugins.list;
+      },
     };
   }
 

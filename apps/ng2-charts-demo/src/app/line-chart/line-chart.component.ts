@@ -1,10 +1,5 @@
 import { Component, ViewChild, ChangeDetectionStrategy } from '@angular/core';
-import {
-  ActiveElement,
-  ChartConfiguration,
-  ChartEvent,
-  ChartType,
-} from 'chart.js';
+import { ChartConfiguration, ChartEvent, ChartType } from 'chart.js';
 import { BaseChartDirective } from 'ng2-charts';
 import { MatButton } from '@angular/material/button';
 
@@ -132,7 +127,7 @@ export class LineChartComponent {
     active,
   }: {
     event?: ChartEvent;
-    active?: ActiveElement[];
+    active?: object[];
   }): void {
     console.log(event, active);
   }
@@ -142,7 +137,7 @@ export class LineChartComponent {
     active,
   }: {
     event?: ChartEvent;
-    active?: ActiveElement[];
+    active?: object[];
   }): void {
     console.log(event, active);
   }

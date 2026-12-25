@@ -1,11 +1,5 @@
 import { Component, ViewChild, ChangeDetectionStrategy } from '@angular/core';
-import {
-  ActiveElement,
-  ChartConfiguration,
-  ChartData,
-  ChartEvent,
-  ChartType,
-} from 'chart.js';
+import { ChartConfiguration, ChartData, ChartEvent, ChartType } from 'chart.js';
 import { BaseChartDirective } from 'ng2-charts';
 import { MatButton } from '@angular/material/button';
 import { MatDivider } from '@angular/material/divider';
@@ -55,7 +49,7 @@ export class PieChartComponent {
     active,
   }: {
     event: ChartEvent;
-    active: ActiveElement[];
+    active: object[];
   }): void {
     console.log(event, active);
   }
@@ -65,7 +59,7 @@ export class PieChartComponent {
     active,
   }: {
     event: ChartEvent;
-    active: ActiveElement[];
+    active: object[];
   }): void {
     console.log(event, active);
   }

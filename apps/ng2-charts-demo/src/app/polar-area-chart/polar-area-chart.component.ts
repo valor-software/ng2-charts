@@ -1,5 +1,5 @@
 import { Component, ChangeDetectionStrategy } from '@angular/core';
-import { ActiveElement, ChartData, ChartEvent, ChartType } from 'chart.js';
+import { ChartData, ChartEvent, ChartType } from 'chart.js';
 import { BaseChartDirective } from 'ng2-charts';
 import { ChartHostComponent } from '../chart-host/chart-host.component';
 
@@ -39,7 +39,7 @@ export class PolarAreaChartComponent {
     active,
   }: {
     event: ChartEvent;
-    active: ActiveElement[];
+    active: object[];
   }): void {
     console.log(event, active);
   }
@@ -49,7 +49,7 @@ export class PolarAreaChartComponent {
     active,
   }: {
     event: ChartEvent;
-    active: ActiveElement[];
+    active: object[];
   }): void {
     console.log(event, active);
   }

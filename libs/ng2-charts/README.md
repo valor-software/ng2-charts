@@ -27,6 +27,10 @@ If the CLI selects version 0.0.0, specify the matching major explicitly or use t
 For older versions that require Angular CDK, install a CDK major matching Angular.
 For example, Angular 18 uses `ng2-charts@7` and `@angular/cdk@18`.
 
+When upgrading from 11.0.0, check your application's dependencies. The updated installer no longer needs
+Angular CDK. If your application imports `@angular/cdk` or `@angular/forms`, declare those packages
+directly with versions compatible with your Angular installation.
+
 #### Manual setup
 
 ```bash
@@ -359,17 +363,39 @@ documentation
 - `legend` (`boolean`) overrides `options.plugins.legend.display`. Omit it to use your chart options and Chart.js defaults.
 - `plugins` (`Plugin[]`) supplies local plugin implementations. Replace the array to add or remove plugins.
 
+Use `isDatasetHidden(index)` to read effective visibility, including the dataset's initial `hidden` flag.
+It returns `undefined` for a missing chart or dataset. To check whether visibility was explicitly overridden,
+read `chart.getDatasetMeta(index).hidden` on the Chart.js instance. An unset override is `null`.
+
 ### Events
 
 `chartClick` and `chartHover` emit a Chart.js event and an array of active elements.
-Handle empty hits with `$event.active?.[0]?.index` for clicks or `$event.active[0]?.datasetIndex` for hover.
-The click fields remain optional. If a test manually emits an event, each entry must satisfy the
-Chart.js `ActiveElement` type, including `index`, `datasetIndex` and `element`.
+The public v11 type of `active` remains `object[]`. Both click fields are optional.
+To read Chart.js hit indices, narrow the first element in your handler. A click outside the chart data
+may have no hits.
+
+```typescript
+import type { ActiveElement } from 'chart.js';
+
+function onChartClick({ active }: { active?: object[] }) {
+  const hit = active?.[0] as ActiveElement | undefined;
+  if (hit) console.log(hit.datasetIndex, hit.index);
+}
+```
 
 Custom `options.onClick` and `options.onHover` callbacks replace the corresponding output handlers.
 A legend click uses the separate `options.plugins.legend.onClick` callback.
 
 ### Plugins and updates
+
+Each chart keeps its own data container and plugin list. Replacing a binding leaves the previous
+input unchanged, even if another chart uses it. Direct edits to `chart.data.labels` and
+`chart.data.datasets` still reach the current mutable `[data]` input. To update only one of
+several charts sharing data, supply a new data object to that chart.
+
+Use `[plugins]` to manage the bound list. Replacing it keeps plugins added directly to the live chart
+unless the new input supplies a plugin with the same ID. After an in-place change to the bound array,
+call `update()` on the directive or Chart.js instance.
 
 Configure registered plugins in `options.plugins`. For data labels, install
 `chartjs-plugin-datalabels`, import its default export as `DataLabelsPlugin` and use

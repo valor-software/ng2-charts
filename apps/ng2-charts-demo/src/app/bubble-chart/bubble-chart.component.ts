@@ -1,11 +1,5 @@
 import { Component, ChangeDetectionStrategy } from '@angular/core';
-import {
-  ActiveElement,
-  ChartConfiguration,
-  ChartData,
-  ChartEvent,
-  ChartType,
-} from 'chart.js';
+import { ChartConfiguration, ChartData, ChartEvent, ChartType } from 'chart.js';
 import { MatButton } from '@angular/material/button';
 import { BaseChartDirective } from 'ng2-charts';
 import { ChartHostComponent } from '../chart-host/chart-host.component';
@@ -72,7 +66,7 @@ export class BubbleChartComponent {
     active,
   }: {
     event: ChartEvent;
-    active: ActiveElement[];
+    active: object[];
   }): void {
     console.log(event, active);
   }
@@ -82,7 +76,7 @@ export class BubbleChartComponent {
     active,
   }: {
     event: ChartEvent;
-    active: ActiveElement[];
+    active: object[];
   }): void {
     console.log(event, active);
   }
