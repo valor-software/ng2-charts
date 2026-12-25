@@ -24,7 +24,21 @@ describe('PieChartComponent', () => {
     fixture.detectChanges();
   });
 
-  it('should create', () => {
-    expect(component).toBeTruthy();
+  it('keeps one populated label per slice when changing labels', () => {
+    const values = component.pieChartData.datasets[0].data;
+    const checkLabels = () => {
+      component.changeLabels();
+      expect(component.pieChartData.labels).toEqual(
+        values.map(() => expect.any(String)),
+      );
+    };
+
+    checkLabels();
+    component.addSlice();
+    checkLabels();
+    for (let i = 0; i < 4; i++) component.removeSlice();
+    checkLabels();
+    component.addSlice();
+    checkLabels();
   });
 });

@@ -13,6 +13,47 @@ test(`navigate to main Demo page and check info`, async ({ page }) => {
   return expect(page.locator(mainContentSelector)).toBeVisible();
 });
 
+test('pie controls keep the chart working with a top or left legend', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => {
+    // Angular reports exceptions from click handlers through ErrorHandler.
+    if (message.type() === 'error' && message.text().startsWith('ERROR')) {
+      errors.push(message.text());
+    }
+  });
+  await page.goto('/pie');
+  const canvas = page.locator('app-pie-chart canvas');
+  const expectDrawing = () =>
+    expect
+      .poll(() =>
+        canvas.evaluate((element: HTMLCanvasElement) => {
+          const pixels = element
+            .getContext('2d')
+            ?.getImageData(0, 0, element.width, element.height);
+          return pixels?.data.some((value) => value !== 0);
+        }),
+      )
+      .toBe(true);
+  const click = (name: string) =>
+    page.getByRole('button', { name, exact: true }).click();
+
+  await expectDrawing();
+  for (const position of ['top', 'left']) {
+    if (position === 'left') await click('Change Legend Position');
+    await click('Toggle Legend');
+    await click('Toggle Legend');
+    await click('Change Labels');
+    await click('Change Labels');
+    await click('Add Slice');
+    await click('Remove Slice');
+    await expectDrawing();
+    expect(errors).toEqual([]);
+  }
+});
+
 const componentsArray = [
   { url: '/line', selector: 'app-line-chart' },
   { url: '/bar', selector: 'app-bar-chart' },
