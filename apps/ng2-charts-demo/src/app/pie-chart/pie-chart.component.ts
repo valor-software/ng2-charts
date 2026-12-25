@@ -1,5 +1,11 @@
 import { Component, ViewChild, ChangeDetectionStrategy } from '@angular/core';
-import { ChartConfiguration, ChartData, ChartEvent, ChartType } from 'chart.js';
+import {
+  Chart,
+  ChartConfiguration,
+  ChartData,
+  ChartEvent,
+  ChartType,
+} from 'chart.js';
 import { BaseChartDirective } from 'ng2-charts';
 import { MatButton } from '@angular/material/button';
 import { MatDivider } from '@angular/material/divider';
@@ -22,8 +28,22 @@ export class PieChartComponent {
       legend: {
         display: true,
         position: 'top',
+        labels: {
+          generateLabels(chart) {
+            const items =
+              Chart.overrides.pie.plugins.legend.labels.generateLabels(chart);
+            // Wrapped legend rows only reserve space for one line of text.
+            if (items.length > 3 || chart.width < 400) {
+              for (const item of items) {
+                if (Array.isArray(item.text)) item.text = item.text.join(' ');
+              }
+            }
+            return items;
+          },
+        },
       },
       datalabels: {
+        display: 'auto',
         formatter: (value, ctx) => {
           if (ctx.chart.data.labels) {
             return ctx.chart.data.labels[ctx.dataIndex];
@@ -118,17 +138,15 @@ export class PieChartComponent {
       'funny',
     ];
     const randomWord = () => words[Math.trunc(Math.random() * words.length)];
-    this.pieChartData.labels = new Array(3).map(() => randomWord());
+    this.pieChartData.labels =
+      this.pieChartData.datasets[0].data.map(randomWord);
 
     this.chart?.update();
   }
 
   addSlice(): void {
-    if (this.pieChartData.labels) {
-      this.pieChartData.labels.push(['Line 1', 'Line 2', 'Line 3']);
-    }
-
-    this.pieChartData.datasets[0].data.push(400);
+    const sliceCount = this.pieChartData.datasets[0].data.push(400);
+    this.pieChartData.labels?.push(`Slice ${sliceCount}`);
 
     this.chart?.update();
   }

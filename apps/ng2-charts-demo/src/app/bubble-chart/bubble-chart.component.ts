@@ -1,4 +1,4 @@
-import { Component, ChangeDetectionStrategy } from '@angular/core';
+import { Component, ViewChild, ChangeDetectionStrategy } from '@angular/core';
 import { ChartConfiguration, ChartData, ChartEvent, ChartType } from 'chart.js';
 import { MatButton } from '@angular/material/button';
 import { BaseChartDirective } from 'ng2-charts';
@@ -13,6 +13,8 @@ import { ChartHostComponent } from '../chart-host/chart-host.component';
   imports: [MatButton, BaseChartDirective, ChartHostComponent],
 })
 export class BubbleChartComponent {
+  @ViewChild(BaseChartDirective) chart?: BaseChartDirective<'bubble'>;
+
   public bubbleChartOptions: ChartConfiguration['options'] = {
     scales: {
       x: {
@@ -81,25 +83,20 @@ export class BubbleChartComponent {
     console.log(event, active);
   }
 
-  private rand(max: number): number {
-    return Math.trunc(Math.random() * max);
-  }
-
-  private randomPoint(maxCoordinate: number): {
-    r: number;
-    x: number;
-    y: number;
-  } {
-    const x = this.rand(maxCoordinate);
-    const y = this.rand(maxCoordinate);
-    const r = this.rand(30) + 5;
-    return { x, y, r };
+  private rand(min: number, max: number): number {
+    return min + Math.floor(Math.random() * (max - min + 1));
   }
 
   public randomize(): void {
-    const numberOfPoints = this.rand(5) + 5;
-    this.bubbleChartData.datasets[0].data = new Array(numberOfPoints).map(() =>
-      this.randomPoint(30),
+    this.bubbleChartData.datasets[0].data = Array.from(
+      { length: this.rand(5, 9) },
+      () => ({
+        // Leave room for a 34px radius on the demo's 0–30 axes.
+        x: this.rand(2, 28),
+        y: this.rand(5, 25),
+        r: this.rand(5, 34),
+      }),
     );
+    this.chart?.update();
   }
 }
