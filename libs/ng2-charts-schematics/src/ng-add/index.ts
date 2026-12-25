@@ -7,7 +7,7 @@ import { Schema } from './schema';
 import { resolveProject } from './project';
 import { addPackageToPackageJson } from '../utils/package-config';
 
-const NG2_CHARTS_VERSION = '11.0.0';
+const NG2_CHARTS_VERSION = '12.0.0';
 const CHARTJS_VERSION = '4.3.0';
 
 /**
