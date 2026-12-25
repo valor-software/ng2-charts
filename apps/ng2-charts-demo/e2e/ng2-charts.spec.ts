@@ -54,6 +54,19 @@ test('pie controls keep the chart working with a top or left legend', async ({
   }
 });
 
+test('app-bubble-chart', async ({ page }) => {
+  await page.goto('/bubble');
+  const canvas = page.locator('app-bubble-chart canvas');
+  await expect(canvas).toBeVisible();
+  await expect(canvas).toHaveScreenshot();
+
+  const image = () =>
+    canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL());
+  const initial = await image();
+  await page.getByRole('button', { name: 'Update' }).click();
+  await expect.poll(async () => (await image()) !== initial).toBe(true);
+});
+
 const componentsArray = [
   { url: '/line', selector: 'app-line-chart' },
   { url: '/bar', selector: 'app-bar-chart' },
@@ -61,7 +74,6 @@ const componentsArray = [
   { url: '/radar', selector: 'app-radar-chart' },
   { url: '/pie', selector: 'app-pie-chart' },
   { url: '/polar-area', selector: 'app-polar-area-chart' },
-  { url: '/bubble', selector: 'app-bubble-chart' },
   { url: '/scatter', selector: 'app-scatter-chart' },
   { url: '/dynamic', selector: 'app-dynamic-chart' },
   { url: '/financial', selector: 'app-financial-chart' },
