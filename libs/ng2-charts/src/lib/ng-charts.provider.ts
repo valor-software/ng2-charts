@@ -5,7 +5,7 @@ import {
   registerables as defaultRegisterables,
 } from 'chart.js';
 import { DeepPartial } from './utils';
-import { merge } from 'es-toolkit';
+import { mergeWith } from 'es-toolkit';
 
 export const NG_CHARTS_CONFIGURATION =
   new InjectionToken<NgChartsConfiguration>('Configuration for ngCharts');
@@ -38,6 +38,16 @@ export function withDefaultRegisterables(
 export function provideCharts(
   ...configurations: readonly NgChartsConfiguration[]
 ) {
-  const config: NgChartsConfiguration = configurations.reduce(merge, {});
+  const config: NgChartsConfiguration = configurations.reduce(
+    (target, source) =>
+      mergeWith(target, source, (targetValue, sourceValue, key) =>
+        key === 'registerables' &&
+        Array.isArray(targetValue) &&
+        Array.isArray(sourceValue)
+          ? [...targetValue, ...sourceValue]
+          : undefined,
+      ),
+    {},
+  );
   return { provide: NG_CHARTS_CONFIGURATION, useValue: config };
 }
