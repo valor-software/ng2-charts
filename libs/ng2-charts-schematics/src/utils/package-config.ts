@@ -9,11 +9,10 @@ function sortObjectByKeys(obj: { [key: string]: object }): {
 } {
   return Object.keys(obj)
     .sort()
-    .reduce(
-      (result: { [key: string]: object }, key) =>
-        (result[key] = obj[key]) && result,
-      {},
-    );
+    .reduce((result: { [key: string]: object }, key) => {
+      result[key] = obj[key];
+      return result;
+    }, {});
 }
 
 /**

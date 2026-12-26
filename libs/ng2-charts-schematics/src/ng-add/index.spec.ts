@@ -43,6 +43,21 @@ describe(`ng add 'ng2-charts'`, () => {
     expect(dependencies['ng2-charts']).toBe('11.0.0');
   });
 
+  it('keeps dependencies with an empty version range', async () => {
+    const pkg = JSON.parse(appTree.readText('package.json'));
+    pkg.dependencies['any-version'] = '';
+    appTree.overwrite('package.json', JSON.stringify(pkg));
+
+    const tree = await runner.runSchematic(
+      'ng-add',
+      { project: 'app' },
+      appTree,
+    );
+    const { dependencies } = JSON.parse(tree.readText('package.json'));
+    expect(dependencies['any-version']).toBe('');
+    expect(dependencies['ng2-charts']).toBe('^12.0.0');
+  });
+
   it('rejects an ambiguous workspace before installing dependencies', async () => {
     const original = appTree.read('package.json')?.toString();
     await expect(runner.runSchematic('ng-add', {}, appTree)).rejects.toThrow(
