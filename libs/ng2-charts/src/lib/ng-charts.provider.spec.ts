@@ -14,4 +14,13 @@ describe('provideCharts', () => {
       ArcElement,
     ]);
   });
+
+  it('should keep the registerables when a later configuration has none', () => {
+    const { useValue } = provideCharts(
+      { registerables: [BarController] },
+      { registerables: undefined },
+    );
+
+    expect(useValue.registerables).toEqual([BarController]);
+  });
 });

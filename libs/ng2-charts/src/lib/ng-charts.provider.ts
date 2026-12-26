@@ -41,7 +41,9 @@ export function provideCharts(
   const config: NgChartsConfiguration = configurations.reduce(
     (target, source) =>
       mergeWith(target, source, (targetValue, sourceValue, key) =>
-        key === 'registerables' && Array.isArray(targetValue)
+        key === 'registerables' &&
+        Array.isArray(targetValue) &&
+        Array.isArray(sourceValue)
           ? [...targetValue, ...sourceValue]
           : undefined,
       ),
